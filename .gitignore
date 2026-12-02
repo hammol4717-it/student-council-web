@@ -9,3 +9,5 @@ dist/
 private/
 *.xlsx
 !fixtures/**/*.xlsx
+# tesseract.js 가 Node 시험 때 내려받는 글자 모델
+*.traineddata
