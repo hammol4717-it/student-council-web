@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { exampleAssignments, exampleDataset, fileToDataset, useApp } from "../state/store";
-import { decodeKr } from "../engine/csv";
+import { decodeKr, gridToCsv } from "../engine/csv";
+import { readXlsxRaw } from "../engine/xlsx";
 import { assignmentsCsv } from "../engine/assign";
 import { summariseAccounts } from "../engine/read";
 import { download, useToast, won } from "../lib/ui";
@@ -17,14 +18,17 @@ export function Upload({ go }: { go: (tab: string) => void }) {
 
   async function onFiles(list: FileList | null) {
     if (!list?.length) return;
-    const fs = [...list];
-    const xl = fs.filter((f) => /\.xlsx?$/i.test(f.name));
-    if (xl.length) toast({ msg: `${xl.map((f) => f.name).join(", ")}: 엑셀 파일은 엑셀에서 'CSV UTF-8'로 저장해 올려 주세요 (시연판).` });
-    const csv = fs.filter((f) => /\.csv$/i.test(f.name));
-    if (!csv.length) return;
+    const fs = [...list].filter((f) => /\.(csv|xlsx)$/i.test(f.name));
+    if (!fs.length) { toast({ msg: "카카오뱅크 거래내역 파일(.xlsx 또는 .csv)을 골라 주세요." }); return; }
     setBusy(true);
-    const files = await Promise.all(csv.map(async (f) => ({ name: f.name, text: await readText(f) })));
+    const files: { name: string; text: string }[] = [];
+    for (const f of fs) {
+      try {
+        files.push({ name: f.name, text: /\.xlsx$/i.test(f.name) ? gridToCsv(await readXlsxRaw(new Uint8Array(await f.arrayBuffer()))) : await readText(f) });
+      } catch (e) { toast({ msg: `${f.name}: ${(e as Error).message}` }); }
+    }
     setBusy(false);
+    if (!files.length) return;
     start(fileToDataset(files, EXAMPLE.config));
     go("flow");
   }
@@ -52,10 +56,10 @@ export function Upload({ go }: { go: (tab: string) => void }) {
           </button>
           <button className="card big" onClick={() => fileRef.current?.click()} disabled={busy}>
             <strong>내 통장 파일 올리기</strong>
-            <span>카카오뱅크 거래내역 CSV (두 통장이면 두 파일). 시연판은 2026 기준표(행사·예산)를 씁니다.</span>
+            <span>카카오뱅크 앱에서 받은 엑셀(.xlsx) 그대로, 또는 CSV. 두 통장이면 두 파일을 같이 고릅니다. 시연판은 2026 기준표(행사·예산)를 씁니다.</span>
           </button>
         </div>
-        <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls" multiple hidden onChange={(e) => onFiles(e.target.files)} />
+        <input ref={fileRef} type="file" accept=".csv,.xlsx" multiple hidden onChange={(e) => onFiles(e.target.files)} />
         <p className="muted small">이름은 모두 '학생01'처럼 바꾼 익명 예시입니다. 2026 예시는 실제 결산안과 55칸을 대조해 모두 일치합니다.</p>
       </section>
     );

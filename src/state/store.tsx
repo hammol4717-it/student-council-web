@@ -11,6 +11,7 @@ import { settleAll, type Settlement } from "../engine/settle";
 import { addRemarks, applyCodeNotes } from "../engine/remarks";
 import { findBundles, type Bundle } from "../engine/bundles";
 import { bundleState, todoFor } from "../engine/flow";
+import type { Receipt } from "../engine/receipts";
 export { bundleState };
 
 export interface Dataset {
@@ -19,7 +20,7 @@ export interface Dataset {
   config: Record<string, string>;
   bank: { name: string; text: string }[];
 }
-interface Saved { ds: Dataset; asg: Assignment[] }
+interface Saved { ds: Dataset; asg: Assignment[]; receipts?: Receipt[] }
 
 export { KEEP };
 export type { Patch };
@@ -68,6 +69,10 @@ interface Ctx {
   setCodeNote: (unit: string, code: string, text: string) => void;
   undo: () => string | null;
   importAssignments: (csv: string) => void;
+  /** 정리 기록을 통째로 바꾼다 (영수증으로 정하기 등, 되돌리기 가능) */
+  replaceAsg: (next: Assignment[], note: string) => void;
+  receipts: Receipt[];
+  setReceipts: (r: Receipt[]) => void;
 }
 const C = createContext<Ctx | null>(null);
 export const useApp = () => useContext(C)!;
@@ -76,13 +81,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const init = load();
   const [ds, setDs] = useState<Dataset | null>(init?.ds ?? null);
   const [asg, setAsg] = useState<Assignment[]>(init?.asg ?? []);
+  const [receipts, setReceipts] = useState<Receipt[]>(init?.receipts ?? []);
   // 되돌리기 기록과 최신 정리 기록은 ref 로도 들고 있는다 (알림 안의 '되돌리기'가 예전 화면의 함수를 불러도 맞게)
   const histRef = useRef<{ asg: Assignment[]; note: string }[]>([]);
   const asgRef = useRef<Assignment[]>(asg);
   const [histLen, setHistLen] = useState(0);
   const setBoth = (a: Assignment[]) => { asgRef.current = a; setAsg(a); };
 
-  useEffect(() => save(ds ? { ds, asg } : null), [ds, asg]);
+  useEffect(() => save(ds ? { ds, asg, receipts } : null), [ds, asg, receipts]);
 
   const derived = useMemo(() => {
     if (!ds) return { d: null, error: null };
@@ -118,10 +124,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value: Ctx = {
     ds, asg, d: derived.d, error: derived.error, canUndo: histLen > 0,
-    start: (nds, a = []) => { setDs(nds); setBoth(a); histRef.current = []; setHistLen(0); },
-    reset: () => { setDs(null); setBoth([]); histRef.current = []; setHistLen(0); },
+    start: (nds, a = []) => { setDs(nds); setBoth(a); setReceipts([]); histRef.current = []; setHistLen(0); },
+    reset: () => { setDs(null); setBoth([]); setReceipts([]); histRef.current = []; setHistLen(0); },
     assign, setCodeNote, undo,
     importAssignments: (csv) => push(loadAssignments(csv), "정리 기록 가져오기"),
+    replaceAsg: (next, note) => push(next, note),
+    receipts, setReceipts,
   };
   return <C.Provider value={value}>{children}</C.Provider>;
 }

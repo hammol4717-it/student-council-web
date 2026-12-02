@@ -4,6 +4,7 @@ import { needsCheck } from "../engine/remarks";
 import { nearbyTx, suggestEvents, type Bundle } from "../engine/bundles";
 import type { Cls } from "../engine/classify";
 import { ACTIONS, eventsOf, Help, itemChoices, useToast, won } from "../lib/ui";
+import { ReceiptStep } from "./Receipts";
 
 const HELP = {
   행사: "이 돈이 어느 행사 결산안에 들어갈지. 목록은 그 통장의 행사입니다.",
@@ -15,7 +16,7 @@ const HELP = {
 
 export function Flow() {
   const { d } = useApp();
-  const [step, setStep] = useState<"bundle" | "rest">("bundle");
+  const [step, setStep] = useState<"bundle" | "receipt" | "rest">("bundle");
   const [focusKey, setFocusKey] = useState<string | null>(null);
   if (!d) return <p className="muted">먼저 ① 통장 내역을 올리세요.</p>;
   const open = d.openBundles.length, rest = d.todoKeys.length;
@@ -26,12 +27,17 @@ export function Flow() {
           1 묶음 확인 <span className="badge">{open ? `${open}개 남음` : "✔"}</span>
         </button>
         <span className="arrow">→</span>
-        <button role="tab" className={step === "rest" ? "on" : ""} onClick={() => setStep("rest")}>
-          2 한 건씩 <span className="badge">{rest ? `${rest}건` : "✔"}</span>
+        <button role="tab" className={step === "receipt" ? "on" : ""} onClick={() => setStep("receipt")}>
+          2 영수증 <span className="badge">📷</span>
         </button>
-        <span className="muted small">(영수증 사진으로 정하기는 R 버전에 있고, 웹은 다음 단계)</span>
+        <span className="arrow">→</span>
+        <button role="tab" className={step === "rest" ? "on" : ""} onClick={() => setStep("rest")}>
+          3 한 건씩 <span className="badge">{rest ? `${rest}건` : "✔"}</span>
+        </button>
       </div>
-      {step === "bundle" ? <BundleStep onDone={() => setStep("rest")} /> : <RestStep focus={focusKey} clearFocus={() => setFocusKey(null)} />}
+      {step === "bundle" && <BundleStep onDone={() => setStep("receipt")} />}
+      {step === "receipt" && <ReceiptStep />}
+      {step === "rest" && <RestStep focus={focusKey} clearFocus={() => setFocusKey(null)} />}
     </section>
   );
 }
@@ -68,7 +74,7 @@ function BundleStep({ onDone }: { onDone: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel]);
 
-  if (!b) return <p className="muted">묶음으로 보이는 거래가 없습니다. '2 한 건씩'으로 가세요.</p>;
+  if (!b) return <p className="muted">묶음으로 보이는 거래가 없습니다. '3 한 건씩'으로 가세요.</p>;
   const items = itemChoices(cfg, ev || undefined);
   const rows = b.keys.map((k) => d!.byKey.get(k)!).filter(Boolean);
   const odd = rows.filter((r) => r.tx_key in b.odd);
@@ -170,7 +176,7 @@ function BundleStep({ onDone }: { onDone: () => void }) {
           <span className="spacer" />
           <button onClick={() => setSel(bundles[(idx - 1 + bundles.length) % bundles.length].묶음)}>◀ 이전</button>
           <button onClick={() => setSel(bundles[(idx + 1) % bundles.length].묶음)}>다음 묶음 ▶</button>
-          {!d!.openBundles.length && <button className="primary" onClick={onDone}>묶음 끝 → 2 한 건씩</button>}
+          {!d!.openBundles.length && <button className="primary" onClick={onDone}>묶음 끝 → 2 영수증</button>}
         </div>
       </div>
     </div>
@@ -221,6 +227,13 @@ function RestStep({ focus, clearFocus }: { focus: string | null; clearFocus: () 
   }, [cur]);
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => { listRef.current?.querySelector(".cur")?.scrollIntoView({ block: "nearest" }); }, [cur]);
+  // 단축키: 1·2·3 추천 행사, Enter 저장하고 다음, ←/→ 이전·다음 (글자 칸에서는 Enter 만)
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => keyRef.current(e);
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, []);
 
   if (!c) {
     return (
@@ -245,6 +258,16 @@ function RestStep({ focus, clearFocus }: { focus: string | null; clearFocus: () 
     const nx = mode === "todo" ? queue.filter((k) => k !== c.tx_key)[pos] ?? null : queue[pos + 1] ?? null;
     setKey(nx);
   }
+  keyRef.current = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const tag = (e.target as HTMLElement)?.tagName;
+    const typing = tag === "INPUT" || tag === "TEXTAREA";
+    if (e.key === "Enter" && tag !== "BUTTON") { e.preventDefault(); saveNext(); return; }
+    if (typing || tag === "SELECT") return;
+    if (/^[1-9]$/.test(e.key) && sugg[Number(e.key) - 1]) { setEv(sugg[Number(e.key) - 1].event); return; }
+    if (e.key === "ArrowRight" && pos < queue.length - 1) setKey(queue[pos + 1]);
+    if (e.key === "ArrowLeft" && pos > 0) setKey(queue[pos - 1]);
+  };
 
   return (
     <div className="split">
@@ -280,7 +303,7 @@ function RestStep({ focus, clearFocus }: { focus: string | null; clearFocus: () 
         {sugg.length > 0 && (
           <div className="sugg">
             <span className="small">추천 행사</span>
-            {sugg.map((s) => <button key={s.event} title={s.why} onClick={() => setEv(s.event)}>{s.event}<span className="muted small"> — {s.why.split(":")[0]}</span></button>)}
+            {sugg.map((s, i) => <button key={s.event} title={s.why} onClick={() => setEv(s.event)}><kbd>{i + 1}</kbd> {s.event}<span className="muted small"> — {s.why.split(":")[0]}</span></button>)}
           </div>
         )}
         <div className="form4">
@@ -309,7 +332,7 @@ function RestStep({ focus, clearFocus }: { focus: string | null; clearFocus: () 
         <label className="full">비고 (무엇에 쓴 돈인지) <Help text={HELP.비고} />
           <input value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === "Enter" && saveNext()} />
         </label>
-        <div className="btns"><span className="spacer" /><button className="primary" onClick={saveNext}>저장하고 다음 ▶</button></div>
+        <div className="btns"><span className="muted small hide-sm">단축키: <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 추천 행사 · <kbd>Enter</kbd> 저장 · <kbd>←</kbd><kbd>→</kbd> 이전·다음</span><span className="spacer" /><button className="primary" onClick={saveNext}>저장하고 다음 ▶</button></div>
         <h4>같은 통장 앞뒤 3일 거래</h4>
         <table className="grid small">
           <tbody>

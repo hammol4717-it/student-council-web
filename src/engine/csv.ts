@@ -68,3 +68,9 @@ export function readRaw(text: string): string[][] {
   const w = Math.max(0, ...rows.map((r) => r.length));
   return rows.map((r) => Array.from({ length: w }, (_, j) => na(r[j]).trim()));
 }
+
+/** 문자 표 → CSV 글자 (엑셀에서 읽은 표를 CSV 와 같은 길로 저장·처리하려고) */
+export function gridToCsv(grid: string[][]): string {
+  const q = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  return grid.map((r) => r.map(q).join(",")).join("\n");
+}
