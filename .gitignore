@@ -1,0 +1,11 @@
+node_modules/
+dist/
+# Supabase 주소·키 (저장소에 올리지 않음)
+.env
+.env.*
+!.env.example
+*.local
+# 실제 거래내역·실명 파일을 실수로 두지 않도록
+private/
+*.xlsx
+!fixtures/**/*.xlsx

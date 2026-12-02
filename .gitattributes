@@ -1,0 +1,4 @@
+# 줄바꿈을 LF 로 고정 (R 기준 결과·한글 양식 틀과 바이트 단위로 비교하므로)
+* text=auto eol=lf
+*.hwpx binary
+*.png binary
