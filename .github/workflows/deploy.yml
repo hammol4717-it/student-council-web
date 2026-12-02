@@ -23,6 +23,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          # 팀 공간용 Supabase 주소·공개(anon) 키 — 저장소 Settings → Variables 에 둔다 (공개해도 되는 키, 권한은 RLS 가 지킴)
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

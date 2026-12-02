@@ -133,3 +133,12 @@ kbd { font: 11px/1.4 ui-monospace, monospace; border: 1px solid var(--line); bor
 tr.cursel td { background: var(--accent-soft); }
 .receipts input.note { min-width: 80px; }
 @media (max-width: 900px) { .rgrid { grid-template-columns: 1fr; } .bigphoto { position: static; } }
+
+.pill.team { background: var(--accent-soft); color: var(--accent); }
+.people { display: inline-flex; align-items: center; gap: 2px; }
+.avatar { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; margin-left: -4px; border: 2px solid var(--bg); }
+.here { font-size: 11px; color: var(--accent); font-weight: 600; }
+.signin { max-width: 520px; display: grid; gap: 10px; }
+.signin form { display: grid; gap: 8px; }
+.signin .or { color: var(--muted); font-size: 13px; }
+.teamcur h3 { display: flex; gap: 8px; align-items: center; }

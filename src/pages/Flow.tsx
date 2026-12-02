@@ -49,7 +49,7 @@ function defaultItem(b: Bundle, items: string[]) {
 }
 
 function BundleStep({ onDone }: { onDone: () => void }) {
-  const { d, assign, undo } = useApp();
+  const { d, assign, undo, people, setWhere, canEdit } = useApp();
   const toast = useToast();
   const bundles = d!.bundles;
   const [sel, setSel] = useState<string>(() => (d!.openBundles[0] ?? bundles[0])?.묶음 ?? "");
@@ -74,6 +74,7 @@ function BundleStep({ onDone }: { onDone: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel]);
 
+  useEffect(() => { if (b) setWhere(`묶음 ${b.묶음}`); }, [b, setWhere]);
   if (!b) return <p className="muted">묶음으로 보이는 거래가 없습니다. '3 한 건씩'으로 가세요.</p>;
   const items = itemChoices(cfg, ev || undefined);
   const rows = b.keys.map((k) => d!.byKey.get(k)!).filter(Boolean);
@@ -105,6 +106,7 @@ function BundleStep({ onDone }: { onDone: () => void }) {
             <span className="bid">{x.auto ? "⚙" : x.묶음}</span>
             <span className="bwhat">{x.종류} · {x.내용}</span>
             <span className="bmeta">{x.통장} {x.건수}건 · {st(x)}</span>
+            {people.filter((p) => p.where === `묶음 ${x.묶음}`).map((p) => <span key={p.email} className="here">👀 {p.email.split("@")[0]} 보는 중</span>)}
           </button>
         ))}
       </aside>
@@ -172,7 +174,7 @@ function BundleStep({ onDone }: { onDone: () => void }) {
         <div className="btns">
           {checked.size > 0 && <button onClick={() => apply("checked")}>체크한 {checked.size}건만 정하기</button>}
           {odd.length > 0 && main.length > 0 && <button onClick={() => apply("main")}>다른 줄 {odd.length}건 빼고 {main.length}건만</button>}
-          <button className="primary" onClick={() => apply("all")}>이 묶음 {b.keys.length}건 모두 정하기</button>
+          <button className="primary" disabled={!canEdit} onClick={() => apply("all")}>이 묶음 {b.keys.length}건 모두 정하기</button>
           <span className="spacer" />
           <button onClick={() => setSel(bundles[(idx - 1 + bundles.length) % bundles.length].묶음)}>◀ 이전</button>
           <button onClick={() => setSel(bundles[(idx + 1) % bundles.length].묶음)}>다음 묶음 ▶</button>
@@ -193,7 +195,7 @@ function whyListed(c: Cls) {
 }
 
 function RestStep({ focus, clearFocus }: { focus: string | null; clearFocus: () => void }) {
-  const { d, assign, undo } = useApp();
+  const { d, assign, undo, people, setWhere, canEdit } = useApp();
   const toast = useToast();
   const cfg = d!.cfg;
   const [mode, setMode] = useState<"todo" | "all">("todo");
@@ -225,6 +227,7 @@ function RestStep({ focus, clearFocus }: { focus: string | null; clearFocus: () 
     setPair(c.a_상계그룹); setNote(c.a_비고);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cur]);
+  useEffect(() => { if (cur) setWhere(`거래 ${cur}`); }, [cur, setWhere]);
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => { listRef.current?.querySelector(".cur")?.scrollIntoView({ block: "nearest" }); }, [cur]);
   // 단축키: 1·2·3 추천 행사, Enter 저장하고 다음, ←/→ 이전·다음 (글자 칸에서는 Enter 만)
@@ -284,6 +287,7 @@ function RestStep({ focus, clearFocus }: { focus: string | null; clearFocus: () 
             <button key={k} className={`ritem ${k === cur ? "cur" : ""} ${x.행사출처 === "미지정" ? "todo" : ""}`} onClick={() => setKey(k)}>
               <span className="d">{x.dt_str.slice(5, 16)}</span><span className="a">{won(x.amount)}</span>
               <span className="t">{x.desc}</span><span className="r">{x.행사출처 === "미지정" ? "구분 불가" : x.행사}</span>
+              {people.filter((p) => p.where === `거래 ${k}`).map((p) => <span key={p.email} className="here">👀 {p.email.split("@")[0]} 보는 중</span>)}
             </button>); })}
         </div>
       </aside>
@@ -332,7 +336,7 @@ function RestStep({ focus, clearFocus }: { focus: string | null; clearFocus: () 
         <label className="full">비고 (무엇에 쓴 돈인지) <Help text={HELP.비고} />
           <input value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === "Enter" && saveNext()} />
         </label>
-        <div className="btns"><span className="muted small hide-sm">단축키: <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 추천 행사 · <kbd>Enter</kbd> 저장 · <kbd>←</kbd><kbd>→</kbd> 이전·다음</span><span className="spacer" /><button className="primary" onClick={saveNext}>저장하고 다음 ▶</button></div>
+        <div className="btns"><span className="muted small hide-sm">단축키: <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 추천 행사 · <kbd>Enter</kbd> 저장 · <kbd>←</kbd><kbd>→</kbd> 이전·다음</span><span className="spacer" /><button className="primary" disabled={!canEdit} onClick={saveNext}>저장하고 다음 ▶</button></div>
         <h4>같은 통장 앞뒤 3일 거래</h4>
         <table className="grid small">
           <tbody>

@@ -1,5 +1,5 @@
 // 앱 상태: 올린 통장 파일 + 기준표 + 정리 기록(사람이 정한 것). 결산은 매번 다시 계산한다.
-// 이 시연판은 서버 없이 브라우저에만 저장한다 (localStorage). 로그인·DB 는 다음 단계.
+// 혼자 쓰기(시연판): 브라우저에만 저장 (localStorage). 팀 공간: 로그인한 부원끼리 Supabase 로 공유하고, 바뀐 줄만 서버에 보낸다.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EXAMPLE } from "../example";
 import { readRaw } from "../engine/csv";
@@ -12,6 +12,7 @@ import { addRemarks, applyCodeNotes } from "../engine/remarks";
 import { findBundles, type Bundle } from "../engine/bundles";
 import { bundleState, todoFor } from "../engine/flow";
 import type { Receipt } from "../engine/receipts";
+import { createWorkspace, fetchRows, loadWorkspace, myEmail, rowKey, saveRows, subscribe, type Row } from "../lib/team";
 export { bundleState };
 
 export interface Dataset {
@@ -73,7 +74,19 @@ interface Ctx {
   replaceAsg: (next: Assignment[], note: string) => void;
   receipts: Receipt[];
   setReceipts: (r: Receipt[]) => void;
+  // ---- 팀 공간 ----
+  team: TeamState | null;
+  people: { email: string; where: string }[];
+  canEdit: boolean;
+  syncing: boolean;
+  notice: string | null;
+  clearNotice: () => void;
+  openTeam: (id: string) => Promise<void>;
+  createTeam: (name: string, ds?: Dataset, asg?: Assignment[]) => Promise<void>;
+  leaveTeam: () => void;
+  setWhere: (w: string) => void;
 }
+export interface TeamState { id: string; name: string; role: string; me: string }
 const C = createContext<Ctx | null>(null);
 export const useApp = () => useContext(C)!;
 
@@ -87,8 +100,76 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const asgRef = useRef<Assignment[]>(asg);
   const [histLen, setHistLen] = useState(0);
   const setBoth = (a: Assignment[]) => { asgRef.current = a; setAsg(a); };
+  const [team, setTeam] = useState<TeamState | null>(null);
+  const teamRef = useRef<TeamState | null>(null);
+  const verRef = useRef<Map<string, number>>(new Map());
+  const subRef = useRef<ReturnType<typeof subscribe> | null>(null);
+  const [people, setPeople] = useState<{ email: string; where: string }[]>([]);
+  const [syncing, setSyncing] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  useEffect(() => save(ds ? { ds, asg, receipts } : null), [ds, asg, receipts]);
+  useEffect(() => { if (!team) save(ds ? { ds, asg, receipts } : null); }, [ds, asg, receipts, team]);
+
+  // 팀 공간: 바뀐 줄만 서버에 저장 (내가 본 버전과 다르면 다른 부원 값이 이긴다)
+  const sync = useCallback((prev: Assignment[], next: Assignment[]) => {
+    const t = teamRef.current;
+    if (!t) return;
+    const pm = new Map(prev.map((a) => [rowKey(a), a])), nm = new Map(next.map((a) => [rowKey(a), a]));
+    const rows: { key: string; data: Assignment | null; expected: number | null }[] = [];
+    for (const [k, a] of nm) if (JSON.stringify(pm.get(k)) !== JSON.stringify(a)) rows.push({ key: k, data: a, expected: verRef.current.get(k) ?? null });
+    for (const k of pm.keys()) if (!nm.has(k)) rows.push({ key: k, data: null, expected: verRef.current.get(k) ?? null });
+    if (!rows.length) return;
+    setSyncing((n) => n + 1);
+    saveRows(t.id, rows).then(async ({ conflicts, versions }) => {
+      for (const [k, v] of Object.entries(versions)) { if (v === 0) verRef.current.delete(k); else verRef.current.set(k, v); }
+      if (conflicts.length) {
+        const fresh = await fetchRows(t.id, conflicts);
+        const fm = new Map(fresh.map((r) => [r.key, r]));
+        const cur = asgRef.current.filter((a) => !conflicts.includes(rowKey(a)));
+        for (const r of fresh) verRef.current.set(r.key, r.version);
+        for (const k of conflicts) if (!fm.has(k)) verRef.current.delete(k);
+        setBoth([...cur, ...fresh.map((r) => r.data)]);
+        setNotice(`다른 부원이 방금 고친 거래 ${conflicts.length}건은 그 사람이 정한 값으로 두었습니다.`);
+      }
+    }).catch((e: Error) => setNotice(`서버에 저장하지 못했습니다: ${e.message}`)).finally(() => setSyncing((n) => n - 1));
+  }, []);
+
+  // 다른 부원의 변경이 오면 반영
+  const onRemote = useCallback((r: Row | { key: string; deleted: true }) => {
+    if ("deleted" in r) {
+      if (!verRef.current.has(r.key)) return;
+      verRef.current.delete(r.key);
+      setBoth(asgRef.current.filter((a) => rowKey(a) !== r.key));
+      return;
+    }
+    if ((verRef.current.get(r.key) ?? 0) >= r.version) return;      // 내가 저장한 것이 돌아온 것
+    verRef.current.set(r.key, r.version);
+    setBoth([...asgRef.current.filter((a) => rowKey(a) !== r.key), r.data]);
+  }, []);
+
+  const openTeam = useCallback(async (id: string) => {
+    const w = await loadWorkspace(id);
+    const me = await myEmail();
+    subRef.current?.close();
+    verRef.current = new Map(w.rows.map((r) => [r.key, r.version]));
+    const t = { id, name: w.name, role: w.role, me };
+    teamRef.current = t;
+    setTeam(t);
+    setDs(w.ds);
+    setBoth(w.rows.map((r) => r.data));
+    setReceipts([]);
+    histRef.current = []; setHistLen(0);
+    subRef.current = subscribe(id, me, onRemote, setPeople);
+  }, [onRemote]);
+
+  const leaveTeam = useCallback(() => {
+    subRef.current?.close(); subRef.current = null;
+    teamRef.current = null; setTeam(null); setPeople([]);
+    const l = load();
+    setDs(l?.ds ?? null); setBoth(l?.asg ?? []); setReceipts(l?.receipts ?? []);
+    histRef.current = []; setHistLen(0);
+  }, []);
+  useEffect(() => () => subRef.current?.close(), []);
 
   const derived = useMemo(() => {
     if (!ds) return { d: null, error: null };
@@ -96,10 +177,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [ds, asg]);
 
   const push = useCallback((next: Assignment[], note: string) => {
-    histRef.current = [...histRef.current.slice(-29), { asg: asgRef.current, note }];
+    if (teamRef.current?.role === "회장단") { setNotice("회장단은 보기만 할 수 있습니다."); return; }
+    const prev = asgRef.current;
+    histRef.current = [...histRef.current.slice(-29), { asg: prev, note }];
     setHistLen(histRef.current.length);
     setBoth(next);
-  }, []);
+    sync(prev, next);
+  }, [sync]);
 
   const assign = useCallback((keys: string[], patch: Patch, note = "정하기") => {
     const d = derived.d;
@@ -118,9 +202,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!last) return null;
     histRef.current = histRef.current.slice(0, -1);
     setHistLen(histRef.current.length);
+    const prev = asgRef.current;
     setBoth(last.asg);
+    sync(prev, last.asg);
     return last.note;
-  }, []);
+  }, [sync]);
 
   const value: Ctx = {
     ds, asg, d: derived.d, error: derived.error, canUndo: histLen > 0,
@@ -130,6 +216,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     importAssignments: (csv) => push(loadAssignments(csv), "정리 기록 가져오기"),
     replaceAsg: (next, note) => push(next, note),
     receipts, setReceipts,
+    team, people, canEdit: !team || team.role !== "회장단", syncing: syncing > 0, notice, clearNotice: () => setNotice(null),
+    openTeam, leaveTeam,
+    createTeam: async (name, nds, nasg) => {
+      const d0 = nds ?? ds;
+      if (!d0) throw new Error("먼저 데이터를 고르세요.");
+      await openTeam(await createWorkspace(name, d0, nasg ?? asgRef.current));
+    },
+    setWhere: (w) => subRef.current?.where(w),
   };
   return <C.Provider value={value}>{children}</C.Provider>;
 }

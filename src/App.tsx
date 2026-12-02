@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
-import { supabase } from "./lib/supabase";
-import { Login } from "./pages/Login";
+import { Team } from "./pages/Team";
 import { AppProvider, useApp } from "./state/store";
 import { ToastProvider, useToast } from "./lib/ui";
 import { Upload } from "./pages/Upload";
@@ -15,20 +13,13 @@ const TABS = [
   { id: "flow", label: "② 거래 정리" },
   { id: "check", label: "③ 제출 전 확인" },
   { id: "download", label: "④ 결산안 받기" },
+  { id: "team", label: "👥 팀 공간" },
   { id: "guide", label: "사용법" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
-// 서버(Supabase)를 연결하면 로그인부터, 연결 전(시연판)에는 바로 앱으로
+// 로그인 없이 혼자 쓰기(브라우저 저장)가 기본이고, '팀 공간'에서 로그인하면 여러 명이 함께 쓴다
 export function App() {
-  const [session, setSession] = useState<Session | null>(null);
-  useEffect(() => {
-    if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
-  }, []);
-  if (supabase && !session) return <Login onPreview={() => {}} />;
   return (
     <AppProvider>
       <ToastProvider>
@@ -39,8 +30,9 @@ export function App() {
 }
 
 function Shell() {
-  const { d, ds, canUndo, undo } = useApp();
+  const { d, ds, canUndo, undo, team, people, syncing, notice, clearNotice } = useApp();
   const toast = useToast();
+  useEffect(() => { if (notice) { toast({ msg: notice }); clearNotice(); } }, [notice, toast, clearNotice]);
   const [tab, setTab] = useState<TabId>(() => (ds ? "flow" : "upload"));
   const go = (t: string) => setTab(t as TabId);
   const total = d?.cls.length ?? 0;
@@ -51,9 +43,16 @@ function Shell() {
     <div className="app">
       <header>
         <strong>학생회 재무 결산</strong>
-        <span className="pill">시연판</span>
-        {ds && <span className="muted small hide-sm">{ds.label}</span>}
+        {team ? <span className="pill team" title={`역할: ${team.role}`}>👥 {team.name}</span> : <span className="pill">혼자 쓰기</span>}
+        {ds && !team && <span className="muted small hide-sm">{ds.label}</span>}
         <span className="spacer" />
+        {team && syncing && <span className="muted small">저장 중…</span>}
+        {team && people.length > 0 && (
+          <span className="people" title={people.map((p) => `${p.email}${p.where ? ` — ${p.where}` : ""}`).join("\n")}>
+            {people.slice(0, 4).map((p) => <span key={p.email} className="avatar">{p.email[0].toUpperCase()}</span>)}
+            <span className="small muted hide-sm"> {people.length}명 함께</span>
+          </span>
+        )}
         <button className="undo" disabled={!canUndo} onClick={() => { const n = undo(); if (n) toast({ msg: `되돌렸습니다 (${n}).` }); }} title="마지막으로 정한 것을 취소 (최근 30번)">↶ 되돌리기</button>
       </header>
       <nav>
@@ -73,9 +72,10 @@ function Shell() {
         {tab === "flow" && <Flow />}
         {tab === "check" && <Check go={go} />}
         {tab === "download" && <Download />}
+        {tab === "team" && <Team go={go} />}
         {tab === "guide" && <Guide />}
       </main>
-      <footer className="muted small">이 시연판은 파일을 서버로 보내지 않고 이 브라우저 안에서만 계산합니다. 예시 데이터의 이름은 모두 익명입니다.</footer>
+      <footer className="muted small">{team ? "팀 공간: 통장 파일과 정리 기록이 초대된 부원끼리만 보이는 서버(Supabase)에 저장됩니다. 계산은 각자 브라우저가 합니다." : "혼자 쓰기: 파일을 서버로 보내지 않고 이 브라우저 안에서만 계산·저장합니다."} 예시 데이터의 이름은 모두 익명입니다.</footer>
     </div>
   );
 }
