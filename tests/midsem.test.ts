@@ -54,6 +54,8 @@ describe("결산안 상태·확정", () => {
   it("확정 → 숫자가 바뀌면 '확정 뒤 바뀜', 풀면 원래대로. 확정 줄은 거래 지정이 아니다", () => {
     const s = settleAll(classify(ex.bank.tx, ex.asg, ex.cfg).cls, ex.cfg);
     const a = setLock(ex.asg, s.units.OT, "2027-03-01 10:00");
+    // R unit_fingerprint 와 같은 글자 (웹에서 확정한 정리 기록을 R 에 올려도 '확정'으로 보인다)
+    expect(a.find((x) => x.통장 === "(확정)")!.항목).toBe("입111=1410000;입211=600;출311=578700;출312=450000;출313=20000;출314=331200;출315=20000;n=109;b=10700");
     const s2 = settleAll(classify(ex.bank.tx, a, ex.cfg).cls, ex.cfg);
     expect(unitStatus(s2, ex.bank.tx, a).find((x) => x.결산단위 === "OT")!.상태).toBe("확정");
     const k = a.findIndex((x) => x.행사 === "OT" && Number(x.거래금액) < 0);

@@ -159,7 +159,7 @@ export function Upload({ go }: { go: (tab: string) => void }) {
               <tbody>
                 {summariseAccounts(d.bank.tx).map((a) => (
                   <tr key={a.통장}>
-                    <td>{a.통장}</td><td>{d.bank.meta[a.통장]?.file}</td><td>{d.bank.meta[a.통장]?.period}</td>
+                    <td>{a.통장}</td><td>{d.bank.meta[a.통장]?.file}{d.bank.meta[a.통장]?.files && <span className="muted small"> (파일 {d.bank.meta[a.통장]!.files!.length}개를 합침 · 겹친 거래 {d.bank.meta[a.통장]!.overlap}건은 한 번만)</span>}</td><td>{d.bank.meta[a.통장]?.period}</td>
                     <td className="num">{a.거래수}</td><td className="num">{won(a.입금합계)}</td><td className="num">{won(a.출금합계)}</td>
                     <td className="num">{won(a.마지막잔액)}</td><td>{a.잔액연속 === "정상" ? "✔ 정상" : `✖ ${a.잔액연속}`}</td>
                   </tr>

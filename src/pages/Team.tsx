@@ -84,10 +84,10 @@ export function Team({ onDeleted }: { onDeleted: () => void }) {
             <tbody>{log.map((l) => {
               const [acc, dt, amt] = l.key.split("|");
               const b = l.before, a = l.after;
-              const what = !a ? "지움" : !b ? `${a.행사 || "행사 없음"}${a.항목 ? ` · ${a.항목}` : ""}${a.비고 ? ` · ${a.비고}` : ""}` :
+              const what = acc === "(확정)" ? (a ? a.비고 : "확정 풀기") : !a ? "지움" : !b ? `${a.행사 || "행사 없음"}${a.항목 ? ` · ${a.항목}` : ""}${a.비고 ? ` · ${a.비고}` : ""}` :
                 (["행사", "항목", "처리", "상계그룹", "비고"] as const).filter((c) => b[c] !== a[c]).map((c) => `${c} ${b[c] || "—"} → ${a[c] || "—"}`).join(", ");
               return <tr key={l.id}><td className="nowrap">{new Date(l.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</td>
-                <td>{l.by}</td><td className="nowrap">{acc === "(코드별 비고)" ? `${dt} 코드 ${amt}` : acc === "시험" ? <span className="muted">서버 자동 시험 줄</span> : `${acc} ${dt?.slice(5, 16)} ${won(Number(amt))}`}</td><td>{what}</td></tr>;
+                <td>{l.by}</td><td className="nowrap">{acc === "(코드별 비고)" ? `${dt} 코드 ${amt}` : acc === "시험" ? <span className="muted">서버 자동 시험 줄</span> : acc === "(확정)" ? `${dt} 결산안 ${a ? "확정" : "확정 풀기"}` : `${acc} ${dt?.slice(5, 16)} ${won(Number(amt))}`}</td><td>{what}</td></tr>;
             })}</tbody>
           </table></div>
         )}

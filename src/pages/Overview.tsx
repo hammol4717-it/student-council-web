@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Check, Circle, CircleAlert } from "lucide-react";
 import { useApp } from "../state/store";
 import { accountClosure, seasonCheck } from "../engine/verify";
+import { unitStatus } from "../engine/status";
 import { auditLog, type AuditRow } from "../lib/team";
 import { Avatar } from "../lib/ui";
 import { WorkloadPanel } from "./Upload";
@@ -18,7 +19,9 @@ export function Overview({ go }: { go: Go }) {
     const season = seasonCheck(d.bank, d.cfg, asg, d.cls, d.settle);
     const closure = accountClosure(d.cls, d.settle);
     const total = d.cls.length, un = d.cls.filter((c) => c.행사출처 === "미지정").length;
-    return { season, closure, total, un, bad: season.filter((x) => x.수준 === "문제").length, warn: season.filter((x) => x.수준 === "주의").length };
+    const status = unitStatus(d.settle, d.bank.tx, asg);
+    const changed = status.filter((x) => x.상태 === "확정 뒤 바뀜");
+    return { season, closure, total, un, status, changed, bad: season.filter((x) => x.수준 === "문제").length + changed.length, warn: season.filter((x) => x.수준 === "주의").length };
   }, [d, asg]);
 
   if (!ds || !d || !s) {
@@ -44,7 +47,15 @@ export function Overview({ go }: { go: Go }) {
     { title: "영수증 연결", sub: receipts.length ? `영수증 ${receipts.length}장 올림` : "휴대폰으로 찍으면 맞는 카드 결제를 찾아 줍니다 (선택)", state: receipts.length ? "done" : "todo", go: "flow:receipt", cta: receipts.length ? "보기" : "찍기" },
     { title: "한 건씩 정하기", sub: nr ? `남은 거래 ${nr}건 — 추천 행사를 숫자키로 고르면 빠릅니다` : "남은 거래 없음", state: nr ? (nb ? "todo" : "now") : "done", go: "flow:rest", cta: nr ? "계속하기" : "보기" },
     { title: "제출 전 확인", sub: s.bad ? `고칠 것 ${s.bad}가지${s.warn ? ` · 살펴볼 것 ${s.warn}가지` : ""}` : s.warn ? `살펴볼 것 ${s.warn}가지` : "고칠 것 없음", state: s.bad ? (nb || nr ? "todo" : "bad") : "done", go: "check", cta: "점검 보기" },
-    { title: "결산안 받기", sub: `결산안 ${units.length}부 · 통장 ${closed}/${s.closure.length}개 닫힘`, state: ok ? "now" : "todo", go: "download", cta: ok ? "받기" : "미리 보기" },
+    (() => {
+      // 학기 중에는 끝난 행사부터 결산안을 받아 확정한다 (engine/status.ts)
+      const n = (st: string) => s.status.filter((x) => x.상태 === st).length;
+      const ended = s.status.filter((x) => x.상태 === "끝난 듯").map((x) => x.결산단위);
+      const sub = s.changed.length ? `확정한 뒤 숫자가 바뀐 결산안: ${s.changed.map((x) => x.결산단위).join(", ")}`
+        : ended.length ? `끝난 듯한 행사 ${ended.join(", ")} — 받아 내고 확정하세요 · 확정 ${n("확정")}부`
+        : `결산안 ${units.length - n("거래 없음")}부${n("확정") ? ` · 확정 ${n("확정")}부` : ""}${n("거래 없음") ? ` · 아직 거래 없는 ${n("거래 없음")}부` : ""} · 통장 ${closed}/${s.closure.length}개 닫힘`;
+      return { title: "결산안 받기·확정", sub, state: (s.changed.length ? "bad" : ok || ended.length ? "now" : "todo") as "bad" | "now" | "todo", go: "download", cta: ok || ended.length ? "받기" : "미리 보기" };
+    })(),
   ];
   const IC = { done: <Check size={15} />, now: <ArrowRight size={15} />, todo: <Circle size={9} />, bad: <CircleAlert size={15} /> };
 
@@ -81,7 +92,7 @@ export function Overview({ go }: { go: Go }) {
                   return (
                     <li key={l.id}>
                       <Avatar email={l.by} size={26} />
-                      <div><b>{l.by.split("@")[0]}</b> <span className="muted">{acc === "시험" ? "서버 자동 시험" : !a ? "거래 지정을 지움" : `${a.행사 || "행사 없음"}${a.항목 ? ` · ${a.항목}` : ""}`}</span>
+                      <div><b>{l.by.split("@")[0]}</b> <span className="muted">{acc === "시험" ? "서버 자동 시험" : acc === "(확정)" ? `${l.key.split("|")[1]} 결산안 ${a ? "확정" : "확정 풀기"}` : acc === "(코드별 비고)" ? `${l.key.split("|")[1]} 요약표 비고 고침` : !a ? "거래 지정을 지움" : `${a.행사 || "행사 없음"}${a.항목 ? ` · ${a.항목}` : ""}`}</span>
                         <div className="small muted">{new Date(l.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</div></div>
                     </li>
                   );
