@@ -5,6 +5,7 @@ import { nearbyTx, suggestEvents, type Bundle } from "../engine/bundles";
 import type { Cls } from "../engine/classify";
 import { ACTIONS, eventsOf, Help, itemChoices, useToast, won } from "../lib/ui";
 import { ReceiptStep } from "./Receipts";
+import { Camera } from "lucide-react";
 
 const HELP = {
   행사: "이 돈이 어느 행사 결산안에 들어갈지. 목록은 그 통장의 행사입니다.",
@@ -28,7 +29,7 @@ export function Flow() {
         </button>
         <span className="arrow">→</span>
         <button role="tab" className={step === "receipt" ? "on" : ""} onClick={() => setStep("receipt")}>
-          2 영수증 <span className="badge">📷</span>
+          2 영수증 <Camera size={15} />
         </button>
         <span className="arrow">→</span>
         <button role="tab" className={step === "rest" ? "on" : ""} onClick={() => setStep("rest")}>

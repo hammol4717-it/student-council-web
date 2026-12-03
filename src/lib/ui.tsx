@@ -71,3 +71,21 @@ export function download(name: string, data: Uint8Array | string, type: string) 
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+/** 로고: 둥근 사각형 안의 결산 표 모양 */
+export function Logo({ size = 28 }: { size?: number }) {
+  return (
+    <svg className="logo" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#6366f1" /><stop offset="1" stopColor="#8b5cf6" /></linearGradient></defs>
+      <rect width="32" height="32" rx="8" fill="url(#lg)" />
+      <path d="M9 11h14M9 16h14M9 21h8" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
+      <circle cx="22" cy="21" r="2.2" fill="#fff" />
+    </svg>
+  );
+}
+
+/** 이메일 첫 글자 동그라미 */
+export function Avatar({ email, size = 28 }: { email: string; size?: number }) {
+  const hue = [...email].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  return <span className="avatar" style={{ width: size, height: size, background: `hsl(${hue} 55% 52%)` }} title={email}>{email[0]?.toUpperCase()}</span>;
+}

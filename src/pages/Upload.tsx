@@ -13,7 +13,7 @@ import { PRESETS, type PresetId } from "../presets";
 import { download, Help, useToast, won } from "../lib/ui";
 
 const readText = async (f: File) => decodeKr(new Uint8Array(await f.arrayBuffer()));
-async function readBankFile(f: File) {
+export async function readBankFile(f: File) {
   return { name: f.name, text: /\.xlsx$/i.test(f.name) ? gridToCsv(await readXlsxRaw(new Uint8Array(await f.arrayBuffer()))) : await readText(f) };
 }
 

@@ -88,7 +88,7 @@ interface Ctx {
   notice: string | null;
   clearNotice: () => void;
   openTeam: (id: string) => Promise<void>;
-  createTeam: (name: string, ds?: Dataset, asg?: Assignment[]) => Promise<void>;
+  createTeam: (name: string, ds?: Dataset, asg?: Assignment[]) => Promise<string>;
   leaveTeam: () => void;
   setWhere: (w: string) => void;
 }
@@ -266,7 +266,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     createTeam: async (name, nds, nasg) => {
       const d0 = nds ?? ds;
       if (!d0) throw new Error("먼저 데이터를 고르세요.");
-      await openTeam(await createWorkspace(name, d0, nasg ?? asgRef.current));
+      const id = await createWorkspace(name, d0, nasg ?? asgRef.current);
+      await openTeam(id);
+      return id;
     },
     setWhere: (w) => subRef.current?.where(w),
   };
