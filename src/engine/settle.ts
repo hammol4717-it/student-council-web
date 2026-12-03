@@ -163,7 +163,8 @@ export function settleUnit(cls: Cls[], u: Row, cfg: Config, book: Book): UnitRes
     explained = otherBefore - scopeAfter + nonregular;
     lastDt = at[tPos - 1].dt_str;
   }
-  const reconOk = bank !== null && bank === eDoc + explained;
+  // 거래가 아직 없는 결산안(학기 중 아직 안 한 행사)은 대사할 것이 없으니 맞는 것으로 본다 (잔액대사 = "거래 없음")
+  const reconOk = !rows.length || (bank !== null && bank === eDoc + explained);
   const recon: Recon = { ok: reconOk, 결산잔액: eDoc, 통장잔액: bank, 마지막거래: lastDt, 차이: bank === null ? null : bank - eDoc,
     다른거래: otherBefore, 뒤거래: -scopeAfter, 상계제외: nonregular, 설명안된차이: bank === null ? null : bank - (eDoc + explained) };
 
@@ -253,7 +254,7 @@ export function settleAll(cls: Cls[], cfg: Config): Settlement {
 export function summaryTable(s: Settlement) {
   return Object.values(s.units).map((r) => ({
     결산단위: r.unit.결산단위, 통장: r.unit.통장, 유형: r.unit.유형, 이월: r.unit.유형 === "행사" ? r.totals.이월 : null, 이월표시: r.totals.이월표시,
-    세입: r.totals.세입, 세출: r.totals.세출, 잔액: r.totals.잔액, 거래수: r.rows.length, 잔액대사: r.recon.ok ? "일치" : "불일치",
+    세입: r.totals.세입, 세출: r.totals.세출, 잔액: r.totals.잔액, 거래수: r.rows.length, 잔액대사: !r.rows.length ? "거래 없음" : r.recon.ok ? "일치" : "불일치",
     통장잔액: r.recon.통장잔액, 경고: r.warnings.length,
   }));
 }

@@ -7,6 +7,7 @@ import { addEvent, CONFIG_SCHEMA, configToFiles, setTitleYear, validateConfig } 
 import { decodeKr } from "../engine/csv";
 import { PRESETS, type PresetId } from "../presets";
 import { download, Help, useToast } from "../lib/ui";
+import { budgetToConfig, readBudget } from "../engine/budget";
 
 type TName = keyof typeof CONFIG_SCHEMA;
 const DOC_KEYS = ["학생회명", "작성직함", "작성자", "검토", "결재", "기록물관리자"];
@@ -42,6 +43,7 @@ export function Settings() {
   const [problems, setProblems] = useState<string[]>([]);
   const [sys, setSys] = useState<string>("");
   const [newEv, setNewEv] = useState({ name: "", acc: "" });
+  const [bud, setBud] = useState<{ file: string; title: string; n: string; next: Config; changes: { 무엇: string; 내용: string }[] } | { error: string } | null>(null);
   useEffect(() => { setCfg(saved); setProblems([]); }, [saved]);
   if (!ds || !cfg || !saved) return <p className="muted">먼저 ① 통장 내역을 올리세요. 학기 설정은 올린 데이터의 기준표를 고칩니다.</p>;
 
@@ -66,6 +68,16 @@ export function Settings() {
     const z = new JSZip();
     for (const [f, t] of Object.entries(configToFiles(cfg!))) z.file(`config/${f}`, t);
     download("학기설정_config.zip", await z.generateAsync({ type: "uint8array" }), "application/zip");
+  }
+  // 예산안 한글 파일(.hwp·.hwpx) → 예산·코드표와 결산안 목록 (engine/budget.ts, R 15_budget.R 과 같은 규칙)
+  async function onBudget(list: FileList | null) {
+    const f = list?.[0];
+    if (!f) return;
+    try {
+      const b = await readBudget(f.name, new Uint8Array(await f.arrayBuffer()));
+      const x = budgetToConfig(b, cfg!);
+      setBud({ file: f.name, title: b.제목 || f.name, n: `세입 ${b.세입.length}줄 · 세출 ${b.세출.length}줄`, next: x.cfg, changes: x.changes });
+    } catch (e) { setBud({ error: (e as Error).message }); }
   }
   async function importFiles(list: FileList | null) {
     if (!list?.length) return;
@@ -96,6 +108,25 @@ export function Settings() {
       </div>
       {problems.length > 0 && <ul className="warns error">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
       {yearFix && <p className="notice">거래는 {yearFix}년인데 결산안 제목은 {titleYears.join("·")}년입니다. <button onClick={() => setCfg(setTitleYear(cfg, yearFix))}>제목을 {yearFix}년으로 바꾸기</button></p>}
+
+      <div className="card budget">
+        <div className="card-title">예산안 한글 파일로 채우기</div>
+        <p className="muted small">학교 예산안 양식([별지 제1호]) 한글 파일(.hwp 또는 .hwpx)을 올리면 예산·코드표(코드·세부내역·예산액)와 결산안 목록(행사)을 예산안에 맞춥니다. 무엇이 바뀌는지 먼저 보여 주고, 넣은 뒤에도 '저장'을 눌러야 저장됩니다.</p>
+        <label className="filebtn">예산안 고르기<input type="file" accept=".hwp,.hwpx" hidden disabled={readOnly} onChange={(e) => { onBudget(e.target.files); e.target.value = ""; }} /></label>
+        {bud && "error" in bud && <p className="error small">예산안을 읽지 못했습니다: {bud.error}</p>}
+        {bud && !("error" in bud) && (
+          <div className="budget-preview">
+            <p><b>{bud.title}</b> — {bud.n}을 읽었습니다.</p>
+            {bud.changes.length ? (
+              <table className="grid small"><thead><tr><th>무엇</th><th>내용</th></tr></thead>
+                <tbody>{bud.changes.map((c, i) => <tr key={i}><td className="nowrap">{c.무엇}</td><td>{c.내용}</td></tr>)}</tbody></table>
+            ) : <p className="muted small">지금 학기 설정과 같습니다. 바뀌는 것이 없습니다.</p>}
+            {bud.changes.length > 0 && <div className="row">
+              <button className="primary" disabled={readOnly} onClick={() => { setCfg(bud.next); setBud(null); toast({ msg: "예산안 내용을 표에 넣었습니다. 결산안 목록·예산·코드표를 확인하고 '저장'을 누르세요." }); }}>이대로 학기 설정에 넣기 ({bud.changes.length}곳)</button>
+              <button className="ghost" onClick={() => setBud(null)}>닫기</button></div>}
+          </div>
+        )}
+      </div>
 
       <h3>문서 정보 <span className="muted small">한글 결산안 머리 칸에 들어갑니다</span></h3>
       <div className="form4">

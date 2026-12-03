@@ -2,7 +2,7 @@
 // 통장 전체 닫힘 검사, 결산안 경고, 새 학기 점검.
 import { readTable } from "./csv";
 import { actionLabel, cfgValue, type Config } from "./config";
-import { assignKey, isCodeNote, type Assignment } from "./assign";
+import { assignKey, isCodeNote, isMetaRow, type Assignment } from "./assign";
 import type { Cls } from "./classify";
 import type { BankRead, Tx } from "./read";
 import { newCodesTable, won, type Settlement } from "./settle";
@@ -99,7 +99,7 @@ export function checkAssignments(a0: Assignment[], tx: Tx[], cfg: Config): strin
   const badN = notes.filter((n) => !units.has(n.거래일시) || !n.순번);
   if (badN.length)
     probs.push(`코드별 비고 중 결산안 목록에 없는 결산안·코드 ${badN.length}개는 쓰지 않았습니다: ${[...new Set(badN.map((n) => `${n.거래일시} ${n.순번}`))].join(", ")}`);
-  const a = a0.filter((x) => !isCodeNote(x));
+  const a = a0.filter((x) => !isMetaRow(x));
   if (!a.length) return probs;
   const key = a.map(assignKey);
   const dupd = [...new Set(key.filter((k, i) => key.indexOf(k) !== i))];

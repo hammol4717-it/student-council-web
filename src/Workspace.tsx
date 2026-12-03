@@ -52,9 +52,10 @@ function Spaces({ email }: { email: string }) {
 }
 
 function Shell({ email, onHome }: { email: string; onHome: () => void }) {
-  const { d, canUndo, undo, team, people, syncing, notice, clearNotice } = useApp();
+  const { d, canUndo, undo, team, people, syncing, notice, clearNotice, autoRefund, rejectAutoRefund, clearAutoRefund } = useApp();
   const toast = useToast();
   useEffect(() => { if (notice) { toast({ msg: notice }); clearNotice(); } }, [notice, toast, clearNotice]);
+  useEffect(() => { if (autoRefund) { toast({ msg: autoRefund.text, action: { label: "환불이 아니면 되돌리기", run: () => rejectAutoRefund(autoRefund.keys) } }); clearAutoRefund(); } }, [autoRefund, toast, rejectAutoRefund, clearAutoRefund]);
   const [tab, setTab] = useState<TabId>("overview");
   const [flowStep, setFlowStep] = useState<{ s: FlowStep; n: number }>({ s: "bundle", n: 0 });
   const go = (t: string) => {

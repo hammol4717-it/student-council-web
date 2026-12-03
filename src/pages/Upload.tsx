@@ -69,13 +69,13 @@ export function Upload({ go }: { go: (tab: string) => void }) {
     if (!files.length) return;
     start(fileToDataset(files, PRESETS[preset].files));
   }
-  // 지금 데이터에 통장 파일 더하기·바꾸기 (같은 이름이면 바꿈)
+  // 지금 데이터에 통장 파일 더하기 (같은 이름이면 바꿈). 같은 통장의 다른 파일은 남겨 두고 읽을 때 합친다 (겹친 거래는 한 번만)
   async function onMore(list: FileList | null) {
     if (!list?.length || !ds) return;
     const add: { name: string; text: string }[] = [];
     for (const f of [...list]) { try { add.push(await readBankFile(f)); } catch (e) { toast({ msg: `${f.name}: ${(e as Error).message}` }); } }
     const bank = [...ds.bank.filter((b) => !add.some((a) => a.name === b.name)), ...add];
-    try { await updateDataset({ ...ds, kind: "mine", label: bank.map((b) => b.name).join(", "), bank }, `통장 파일 ${add.length}개를 올렸습니다. 정한 내용은 그대로입니다.`); }
+    try { await updateDataset({ ...ds, kind: "mine", label: bank.map((b) => b.name).join(", "), bank }, `통장 파일 ${add.length}개를 올렸습니다. 같은 통장의 전에 올린 파일과 합칩니다 (겹친 기간의 거래는 한 번만). 정한 내용은 그대로입니다.`); }
     catch (e) { toast({ msg: (e as Error).message }); }
   }
   async function fixConfig(f: (c: ReturnType<typeof loadConfig>) => ReturnType<typeof loadConfig>, note: string) {

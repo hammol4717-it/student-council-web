@@ -1,6 +1,6 @@
 // 거래 분류 — R 05_classify.R. 규칙 → 지정 → 짝 검사 → 가승인 자동 짝 → 행사 귀속 → 짝은 같은 행사로.
 import { cfgValue, normalizeAction, type Config, type Row } from "./config";
-import { assignKey, isCodeNote, type Assignment } from "./assign";
+import { assignKey, isMetaRow, type Assignment } from "./assign";
 import type { Tx } from "./read";
 
 export interface Cls extends Tx {
@@ -49,7 +49,7 @@ const byTime = (a: Tx, b: Tx) => a.t - b.t || a.file_row - b.file_row;
 
 export function classify(tx: Tx[], asg: Assignment[], cfg: Config): Classified {
   const amap = new Map<string, Assignment>();
-  for (const a of asg) if (!isCodeNote(a)) { const k = assignKey(a); if (!amap.has(k)) amap.set(k, a); }
+  for (const a of asg) if (!isMetaRow(a)) { const k = assignKey(a); if (!amap.has(k)) amap.set(k, a); }
   const evUnits = new Set(cfg.units.filter((u) => u.유형 === "행사").map((u) => `${u.통장} ${u.결산단위}`));
   const rules = [...cfg.rules].sort((a, b) => Number(a.우선순위) - Number(b.우선순위));
 

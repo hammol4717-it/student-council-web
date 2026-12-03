@@ -19,6 +19,8 @@ export interface Assignment {
 }
 export const ASSIGN_COLS = ["통장", "거래일시", "거래금액", "순번", "행사", "항목", "처리", "상계그룹", "확인완료", "비고", "설명"] as const;
 export const CODE_NOTE_ACC = "(코드별 비고)";
+/** 결산안 확정 줄 (engine/status.ts) */
+export const LOCK_ACC = "(확정)";
 
 const isYes = (v: string) => ["Y", "YES", "TRUE", "O", "확인", "완료"].includes((v ?? "").trim().toUpperCase());
 
@@ -39,6 +41,8 @@ export function loadAssignments(text: string): Assignment[] {
 }
 
 export const isCodeNote = (a: Assignment) => a.통장 === CODE_NOTE_ACC;
+/** 거래가 아닌 줄 (코드별 비고·결산안 확정). 거래 매칭·검사·건수에서 뺀다. */
+export const isMetaRow = (a: Assignment) => a.통장 === CODE_NOTE_ACC || a.통장 === LOCK_ACC;
 
 /** 화면에서 '그대로'를 뜻하는 값. 이 값이거나 빠진 칸은 바꾸지 않는다. */
 export const KEEP = "(그대로)";

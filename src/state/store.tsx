@@ -14,6 +14,7 @@ import { bundleState, todoFor } from "../engine/flow";
 import type { Receipt } from "../engine/receipts";
 import { createWorkspace, deleteReceipts, fetchRows, listReceipts, loadWorkspace, myEmail, photoUrls, receiptKey, saveRows, subscribe, updateDataset, upsertReceipts, uploadPhoto, type Row } from "../lib/team";
 import { applyRemote, applySaveResult, diffRows } from "../lib/teamSync";
+import { applyRefundPairs, autoRefundPairs, rejectRefundPairs } from "../engine/status";
 export { bundleState };
 
 export interface Dataset {
@@ -89,6 +90,10 @@ interface Ctx {
   createTeam: (name: string, ds?: Dataset, asg?: Assignment[]) => Promise<string>;
   leaveTeam: () => void;
   setWhere: (w: string) => void;
+  /** 통장 파일을 열 때 자동으로 정한 환불 쌍 (알림과 '환불이 아니면 되돌리기') */
+  autoRefund: { keys: string[]; text: string } | null;
+  rejectAutoRefund: (keys: string[]) => void;
+  clearAutoRefund: () => void;
 }
 export interface TeamState { id: string; name: string; role: string; me: string }
 const C = createContext<Ctx | null>(null);
@@ -204,6 +209,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     push(t ? [...rest, { 통장: CODE_NOTE_ACC, 거래일시: unit, 거래금액: "0", 순번: code, 행사: "", 항목: "", 처리: "일반", 상계그룹: "", 확인완료: "", 비고: t, 설명: "" }] : rest, "비고 고치기");
   }, [push]);
 
+  // 통장 파일(데이터)이 열리거나 바뀌면, 서로 하나씩만 맞는 환불 쌍을 '잘못 결제 후 환불'로 자동으로 정한다
+  const [autoRefund, setAutoRefund] = useState<{ keys: string[]; text: string } | null>(null);
+  const autoDone = useRef<Dataset | null>(null);
+  useEffect(() => {
+    const d = derived.d;
+    if (!d || !ds || autoDone.current === ds) return;
+    autoDone.current = ds;
+    if (teamRef.current?.role === "회장단") return;
+    const pairs = autoRefundPairs(d.cls, asgRef.current);
+    if (!pairs.length) return;
+    const r = applyRefundPairs(asgRef.current, pairs, d.byKey);
+    push(r.asg, "환불 쌍 자동 적용");
+    setAutoRefund({ keys: r.keys, text: `환불 쌍 ${pairs.length}개를 '잘못 결제 후 환불'로 자동으로 정했습니다: ${pairs.map((p) => `${p.출금일시.slice(5, 10)} ${p.금액.toLocaleString("en-US")}원`).join(", ")}` });
+  }, [derived.d, ds, push]);
+
   const undo = useCallback(() => {
     const last = histRef.current[histRef.current.length - 1];
     if (!last) return null;
@@ -266,6 +286,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return id;
     },
     setWhere: (w) => subRef.current?.where(w),
+    autoRefund,
+    rejectAutoRefund: (keys) => { push(rejectRefundPairs(asgRef.current, keys), "자동 환불 짝 되돌리기"); setAutoRefund(null); },
+    clearAutoRefund: () => setAutoRefund(null),
   };
   return <C.Provider value={value}>{children}</C.Provider>;
 }

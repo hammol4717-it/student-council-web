@@ -20,6 +20,9 @@ export interface Tx {
   tx_key: string;
 }
 export interface BankMeta {
+  /** 합친 파일 이름들과 겹쳐서 한 번만 센 거래 수 (같은 통장 파일이 여럿일 때) */
+  files?: string[];
+  overlap?: number;
   account_no: string | null;
   last4: string | null;
   period: string | null;
@@ -121,10 +124,38 @@ export function readBankFiles(files: { name: string; raw: string[][] }[], cfg: C
   }
   // 하나도 못 읽어도 멈추지 않고 이유를 돌려준다 (화면이 '어느 통장인지 고르기' 등으로 바로 고치게)
   if (!parts.length) return { tx: [], meta: {}, failed };
-  const accs = parts.map((p) => p.meta.account);
-  const dup = accs.find((a, i) => accs.indexOf(a) !== i);
-  if (dup) throw new BankError(`같은 통장(${dup})의 거래내역 파일이 두 개 이상 있습니다. 하나만 남겨 주세요.`);
-  return { tx: parts.flatMap((p) => p.tx), meta: Object.fromEntries(parts.map((p) => [p.meta.account, p.meta])), failed };
+  // 같은 통장 파일이 여러 개면 (3월에 한 번, 6월에 또 내보낸 파일 등) 합친다. 겹친 기간의 거래는 한 번만 남긴다.
+  const accs = [...new Set(parts.map((p) => p.meta.account))];
+  const merged = accs.map((a) => mergeBankParts(parts.filter((p) => p.meta.account === a)));
+  return { tx: merged.flatMap((p) => p.tx), meta: Object.fromEntries(merged.map((p) => [p.meta.account, p.meta])), failed };
+}
+
+/**
+ * 같은 통장의 거래내역 파일 여러 개를 하나로 — R merge_bank_parts 와 같다.
+ * 거래 하나 = (거래일시, 구분, 금액, 거래 후 잔액, 거래구분, 내용). 파일마다 이 묶음이 몇 번째로 나오는지 세어
+ * 이미 합친 쪽에 없는 것만 더한다. 겹친 기간은 한 번만, 한 파일 안의 같은 시각·같은 금액 두 거래는 둘 다 남는다.
+ */
+export function mergeBankParts(parts: { tx: Tx[]; meta: BankMeta }[]): { tx: Tx[]; meta: BankMeta & { files?: string[]; overlap?: number } } {
+  if (parts.length === 1) return parts[0];
+  const sorted = [...parts].sort((a, b) => (a.tx[0]?.t ?? Infinity) - (b.tx[0]?.t ?? Infinity));
+  const sig = (x: Tx) => [x.dt_str, x.type, x.amount, x.balance, x.category, x.desc].join("\u0001");
+  const occ = (tx: Tx[]) => { const n = new Map<string, number>(); return tx.map((x) => { const s = sig(x); const k = (n.get(s) ?? 0) + 1; n.set(s, k); return `${s}#${k}`; }); };
+  let out: Tx[] = sorted[0].tx;
+  for (const p of sorted.slice(1)) {
+    const have = new Set(occ(out));
+    const o = occ(p.tx);
+    out = [...out, ...p.tx.filter((_, i) => !have.has(o[i]))];
+  }
+  out = out.map((x, i) => ({ x, i })).sort((a, b) => a.x.t - b.x.t || a.i - b.i).map((o) => o.x);
+  const tx = addTxKeys(out.map(({ seq: _s, tx_key: _k, ...r }) => r));
+  const periods = sorted.flatMap((p) => p.meta.period ? p.meta.period.split("-") : []).sort();
+  const last = sorted[sorted.length - 1].meta;
+  const files = sorted.map((p) => p.meta.file);
+  return {
+    tx,
+    meta: { ...last, period: periods.length ? `${periods[0]}-${periods[periods.length - 1]}` : null, file: files.join(", "), files,
+            overlap: sorted.reduce((s, p) => s + p.tx.length, 0) - tx.length, dropped: sorted.flatMap((p) => p.meta.dropped) },
+  };
 }
 
 export function checkBalance(tx: Tx[]) {
