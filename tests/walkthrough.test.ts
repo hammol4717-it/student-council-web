@@ -10,6 +10,7 @@ import { findBundles } from "../src/engine/bundles";
 import { bundleState, todoFor } from "../src/engine/flow";
 import { applyPatch, assignKey, isCodeNote, KEEP, type Assignment } from "../src/engine/assign";
 import { compareAnswers } from "../src/engine/verify";
+import { applyRefundPairs, autoRefundPairs } from "../src/engine/status";
 
 const ex = loadExample();
 const truth = new Map(ex.asg.filter((a) => !isCodeNote(a)).map((a) => [assignKey(a), a]));
@@ -18,7 +19,9 @@ const most = (v: string[]) => { const m = new Map<string, number>(); v.forEach((
 
 describe("처음부터 끝까지 (2026 예시를 화면 순서대로)", () => {
   it("묶음 → 한 건씩으로 정리하면 정답 55칸이 맞고, 정리 기록이 실제와 같다", () => {
-    let asg: Assignment[] = [];
+    // 화면처럼 공간을 열면 서로 하나씩만 맞는 환불 쌍이 먼저 자동으로 정해진다 (engine/status.ts)
+    const cls0 = classify(ex.bank.tx, [], ex.cfg).cls;
+    let asg: Assignment[] = applyRefundPairs([], autoRefundPairs(cls0), new Map(cls0.map((c) => [c.tx_key, c]))).asg;
     const state = () => classify(ex.bank.tx, asg, ex.cfg).cls;
     const n = { bundle: 0, fix: 0, rest: 0, auto: 0 };
     let cls = state();
@@ -84,6 +87,7 @@ describe("처음부터 끝까지 (2026 예시를 화면 순서대로)", () => {
     const total = n.bundle + n.fix + n.rest + n.auto;
     console.log(`결정 ${total}번 = 묶음 ${n.bundle} + 묶음 안 고치기 ${n.fix} + 한 건씩 ${n.rest} + 자동 고치기 ${n.auto} · 정리 기록 ${same.length}건 일치`);
     expect(total).toBeLessThan(90);
+    expect([n.bundle, n.fix, n.rest, total]).toEqual([20, 7, 45, 72]);   // R test-17 과 같음 (환불 쌍 자동 적용 전에는 한 건씩 51, 모두 78)
     expect(n.auto).toBe(0);
   });
 });
