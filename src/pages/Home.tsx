@@ -1,6 +1,6 @@
-// 로그인 뒤 첫 화면: 내 결산 공간 고르기·새로 만들기, 또는 개인 연습(이 브라우저에만 저장)
+// 로그인 뒤 첫 화면: 내 결산 공간 고르기·새로 만들기
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, FlaskConical, FolderPlus, LogOut, Users } from "lucide-react";
+import { ArrowRight, FolderPlus, LogOut, Users } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { rememberSpace } from "../lib/auth";
 import { listWorkspaces, type Workspace } from "../lib/team";
@@ -12,7 +12,7 @@ import { readBankFile } from "./Upload";
 const ROLE_HELP: Record<string, string> = { 국장: "부원 초대·학기 설정", 부원: "거래 정리", 회장단: "보기만" };
 type StartKind = "files" | "example" | "example-done";
 
-export function Home({ email, onOpen, onSolo }: { email: string; onOpen: (id: string) => Promise<void>; onSolo: () => void }) {
+export function Home({ email, onOpen }: { email: string; onOpen: (id: string) => Promise<void> }) {
   const app = useApp();
   const toast = useToast();
   const [list, setList] = useState<Workspace[] | null>(null);
@@ -72,7 +72,7 @@ export function Home({ email, onOpen, onSolo }: { email: string; onOpen: (id: st
         <div className="home-cols">
           <div className="card">
             <div className="card-title"><FolderPlus size={18} /> 새 공간 만들기</div>
-            <p className="muted small">만든 사람이 국장이 되어 부원을 초대합니다.</p>
+            <p className="muted small">만든 사람이 국장이 되어 부원을 초대합니다. 연습하려면 '2026 예시'로 만들어 보고, 다 쓰면 부원·기록에서 지우면 됩니다.</p>
             <label className="field">공간 이름<input placeholder="예: 2027 상반기" value={name} onChange={(e) => setName(e.target.value)} /></label>
             <div className="field">시작할 데이터
               <div className="choice">
@@ -98,11 +98,6 @@ export function Home({ email, onOpen, onSolo }: { email: string; onOpen: (id: st
             <button className="primary" disabled={!!busy || !name.trim()} onClick={create}>{busy === "new" ? "만드는 중…" : "공간 만들기"}</button>
           </div>
 
-          <div className="card solo">
-            <div className="card-title"><FlaskConical size={18} /> 개인 연습</div>
-            <p className="muted small">서버에 올리지 않고 이 브라우저 안에서만 계산·저장합니다. 2026 예시로 연습하거나, 공유하기 전에 내 파일을 먼저 확인해 볼 때.</p>
-            <button onClick={onSolo}>개인 연습 열기 <ArrowRight size={14} /></button>
-          </div>
         </div>
       </main>
     </div>

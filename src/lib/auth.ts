@@ -15,7 +15,7 @@ export function useSession(): Session | null | undefined {
   return s;
 }
 
-/** 마지막으로 연 공간 (다시 열 때 바로 들어가게). 'solo' = 개인 연습 */
+/** 마지막으로 연 공간 (다시 열 때 바로 들어가게) */
 const LAST = "scf.web.lastSpace";
 export const lastSpace = () => { try { return localStorage.getItem(LAST); } catch { return null; } };
 export const rememberSpace = (id: string | null) => { try { if (id) localStorage.setItem(LAST, id); else localStorage.removeItem(LAST); } catch { /* 없어도 됨 */ } };

@@ -1,5 +1,5 @@
 // 앱 상태: 올린 통장 파일 + 기준표 + 정리 기록(사람이 정한 것). 결산은 매번 다시 계산한다.
-// 혼자 쓰기(시연판): 브라우저에만 저장 (localStorage). 팀 공간: 로그인한 부원끼리 Supabase 로 공유하고, 바뀐 줄만 서버에 보낸다.
+// 결산 공간(팀 공간): 로그인한 부원끼리 Supabase 로 공유하고, 바뀐 줄만 서버에 보낸다. 브라우저에는 저장하지 않는다.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EXAMPLE } from "../example";
 import { readRaw } from "../engine/csv";
@@ -22,14 +22,12 @@ export interface Dataset {
   config: Record<string, string>;
   bank: { name: string; text: string }[];
 }
-interface Saved { ds: Dataset; asg: Assignment[]; receipts?: Receipt[] }
 
 export { KEEP };
 export type { Patch };
 
-const LS_KEY = "scf.web.v1";
-const load = (): Saved | null => { try { const s = localStorage.getItem(LS_KEY); return s ? (JSON.parse(s) as Saved) : null; } catch { return null; } };
-const save = (s: Saved | null) => { try { if (s) localStorage.setItem(LS_KEY, JSON.stringify(s)); else localStorage.removeItem(LS_KEY); } catch { /* 저장 못 해도 화면은 그대로 */ } };
+// 예전 '혼자 쓰기'가 브라우저에 남긴 저장분은 지운다
+try { localStorage.removeItem("scf.web.v1"); } catch { /* 없어도 됨 */ }
 
 export const exampleDataset = (): Dataset => ({ kind: "example", label: "2026 예시 (익명)", config: EXAMPLE.config, bank: EXAMPLE.bank });
 
@@ -97,10 +95,9 @@ const C = createContext<Ctx | null>(null);
 export const useApp = () => useContext(C)!;
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const init = load();
-  const [ds, setDs] = useState<Dataset | null>(init?.ds ?? null);
-  const [asg, setAsg] = useState<Assignment[]>(init?.asg ?? []);
-  const [receipts, setReceiptsState] = useState<Receipt[]>(init?.receipts ?? []);
+  const [ds, setDs] = useState<Dataset | null>(null);
+  const [asg, setAsg] = useState<Assignment[]>([]);
+  const [receipts, setReceiptsState] = useState<Receipt[]>([]);
   const rcRef = useRef<Receipt[]>(receipts);
   const setRc = (r: Receipt[]) => { rcRef.current = r; setReceiptsState(r); };
   const [photos, setPhotos] = useState<Record<string, string>>({});
@@ -118,7 +115,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [syncing, setSyncing] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
 
-  useEffect(() => { if (!team) save(ds ? { ds, asg, receipts } : null); }, [ds, asg, receipts, team]);
 
   // 팀 공간: 바뀐 줄만 서버에 저장 (내가 본 버전과 다르면 다른 부원 값이 이긴다)
   const sync = useCallback((prev: Assignment[], next: Assignment[]) => {
@@ -177,8 +173,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const leaveTeam = useCallback(() => {
     subRef.current?.close(); subRef.current = null;
     teamRef.current = null; setTeam(null); setPeople([]);
-    const l = load();
-    setDs(l?.ds ?? null); setBoth(l?.asg ?? []); setRc(l?.receipts ?? []); setPhotos({}); photoPath.current = new Map();
+    setDs(null); setBoth([]); setRc([]); setPhotos({}); photoPath.current = new Map();
     histRef.current = []; setHistLen(0);
   }, []);
   useEffect(() => () => subRef.current?.close(), []);

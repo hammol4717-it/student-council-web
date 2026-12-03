@@ -71,7 +71,7 @@ export function Overview({ go }: { go: Go }) {
           </ol>
         </div>
         <div className="card">
-          <div className="card-head"><h3>{team ? "최근 수정" : "이 공간"}</h3></div>
+          <div className="card-head"><h3>최근 수정</h3></div>
           {team ? (
             !log.length ? <p className="empty">아직 기록이 없습니다.</p> : (
               <ul className="feed">
@@ -89,9 +89,7 @@ export function Overview({ go }: { go: Go }) {
                 <li><button className="link" onClick={() => go("team")}>모든 기록 보기 →</button></li>
               </ul>
             )
-          ) : (
-            <p className="muted small">개인 연습입니다. 파일과 정리 기록은 이 브라우저에만 저장됩니다. 부원과 함께 하려면 왼쪽 위 공간 이름을 눌러 팀 공간을 만드세요.</p>
-          )}
+          ) : null}
         </div>
       </div>
       <WorkloadPanel />
