@@ -93,7 +93,7 @@ export function Upload({ go }: { go: (tab: string) => void }) {
     return (
       <section className="start">
         <h2>통장 내역 올리기</h2>
-        <p className="muted">카카오뱅크에서 내려받은 거래내역을 올리면, 거래를 정리해 학교 양식의 한글 결산안까지 만듭니다. 로그인하지 않으면 파일은 이 브라우저 안에서만 읽고 서버로 보내지 않습니다.</p>
+        <p className="muted">카카오뱅크에서 내려받은 거래내역을 올리면, 거래를 정리해 학교 양식의 한글 결산안까지 만듭니다. 개인 연습에서는 파일을 이 브라우저 안에서만 읽고 서버로 보내지 않습니다.</p>
         <div className="cards3">
           <button className="card big" onClick={() => { start(exampleDataset()); go("flow"); }}>
             <strong>2026 예시로 처음부터 정리해 보기</strong>

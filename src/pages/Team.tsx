@@ -1,13 +1,13 @@
 // 팀 공간 관리: 부원 초대·빼기, 수정 기록. (로그인·공간 고르기는 첫 화면에서)
 import { useEffect, useState } from "react";
-import { UserPlus } from "lucide-react";
-import { addMember, auditLog, members, removeMember, type AuditRow, type Member } from "../lib/team";
+import { Trash2, UserPlus } from "lucide-react";
+import { addMember, auditLog, deleteWorkspace, members, removeMember, type AuditRow, type Member } from "../lib/team";
 import { useApp } from "../state/store";
 import { Avatar, useToast, won } from "../lib/ui";
 
 const ROLE_HELP: Record<string, string> = { 국장: "부원 초대·학기 설정", 부원: "거래 정리", 회장단: "보기만" };
 
-export function Team() {
+export function Team({ onDeleted }: { onDeleted: () => void }) {
   const app = useApp();
   const toast = useToast();
   const [mem, setMem] = useState<Member[]>([]);
@@ -74,6 +74,18 @@ export function Team() {
           </table></div>
         )}
       </div>
+
+      {t.role === "국장" && (
+        <div className="card danger-zone">
+          <div className="card-head"><h3>공간 지우기</h3><span className="muted small">통장 파일·정리 기록·영수증 사진·수정 기록이 모두 지워지고 되돌릴 수 없습니다. 확정한 결산안 파일은 먼저 받아 두세요.</span></div>
+          <button className="danger" disabled={busy} onClick={() => {
+            const typed = prompt(`지우려면 공간 이름 '${t.name}'을 그대로 적으세요.`);
+            if (typed === null) return;
+            if (typed.trim() !== t.name) { toast({ msg: "공간 이름이 맞지 않아 지우지 않았습니다." }); return; }
+            run(async () => { await deleteWorkspace(t.id); onDeleted(); }, `'${t.name}' 공간을 지웠습니다.`);
+          }}><Trash2 size={16} /> 이 공간 지우기</button>
+        </div>
+      )}
     </section>
   );
 }

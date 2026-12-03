@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { BookOpen, ChevronsUpDown, FileDown, ListChecks, LogOut, Settings as SettingsIcon, ShieldCheck, Undo2, Upload as UploadIcon, Users } from "lucide-react";
+import { LayoutDashboard, BookOpen, ChevronsUpDown, FileDown, ListChecks, LogOut, Settings as SettingsIcon, ShieldCheck, Undo2, Upload as UploadIcon, Users } from "lucide-react";
 import { Team } from "./pages/Team";
 import { AppProvider, useApp } from "./state/store";
 import { Avatar, Logo, ToastProvider, useToast } from "./lib/ui";
@@ -8,14 +8,16 @@ import { lastSpace, rememberSpace, useSession } from "./lib/auth";
 import { Landing } from "./pages/Landing";
 import { Home } from "./pages/Home";
 import { Upload } from "./pages/Upload";
-import { Flow } from "./pages/Flow";
+import { Flow, type FlowStep } from "./pages/Flow";
+import { Overview } from "./pages/Overview";
 import { Check } from "./pages/Check";
 import { Download } from "./pages/Download";
 import { Guide } from "./pages/Guide";
 import { Settings } from "./pages/Settings";
 
-type TabId = "upload" | "flow" | "check" | "download" | "settings" | "team" | "guide";
+type TabId = "overview" | "upload" | "flow" | "check" | "download" | "settings" | "team" | "guide";
 const PAGES: Record<TabId, { label: string; title: string; desc: string; icon: ReactNode; step?: number }> = {
+  overview: { label: "한눈에", title: "한눈에 보기", desc: "이번 학기 결산이 어디까지 왔는지, 다음에 무엇을 하면 되는지.", icon: <LayoutDashboard size={17} /> },
   upload: { step: 1, label: "통장 내역", title: "통장 내역", desc: "카카오뱅크 거래내역을 올리고 제대로 읽혔는지 확인합니다.", icon: <UploadIcon size={17} /> },
   flow: { step: 2, label: "거래 정리", title: "거래 정리", desc: "묶음 → 영수증 → 한 건씩 순서로, 거래마다 어느 행사 돈인지 정합니다.", icon: <ListChecks size={17} /> },
   check: { step: 3, label: "제출 전 확인", title: "제출 전 확인", desc: "구분 못 한 거래, 빠진 돈, 잔액이 맞는지 점검합니다.", icon: <ShieldCheck size={17} /> },
@@ -64,8 +66,13 @@ function Shell({ email, onHome }: { email: string; onHome: () => void }) {
   const { d, ds, canUndo, undo, team, people, syncing, notice, clearNotice } = useApp();
   const toast = useToast();
   useEffect(() => { if (notice) { toast({ msg: notice }); clearNotice(); } }, [notice, toast, clearNotice]);
-  const [tab, setTab] = useState<TabId>(() => (ds ? "flow" : "upload"));
-  const go = (t: string) => { setTab(t as TabId); window.scrollTo(0, 0); };
+  const [tab, setTab] = useState<TabId>(() => (ds ? "overview" : "upload"));
+  const [flowStep, setFlowStep] = useState<{ s: FlowStep; n: number }>({ s: "bundle", n: 0 });
+  const go = (t: string) => {
+    const [page, sub] = t.split(":");
+    if (sub) setFlowStep((f) => ({ s: sub as FlowStep, n: f.n + 1 }));
+    setTab(page as TabId); window.scrollTo(0, 0);
+  };
   const total = d?.cls.length ?? 0;
   const un = d?.cls.filter((c) => c.행사출처 === "미지정").length ?? 0;
   const nb = d?.openBundles.length ?? 0, nr = d?.todoKeys.length ?? 0;
@@ -89,6 +96,7 @@ function Shell({ email, onHome }: { email: string; onHome: () => void }) {
           </button>
         )}
         <nav className="side-nav">
+          <button className={tab === "overview" ? "on" : ""} onClick={() => go("overview")}>{PAGES.overview.icon}{PAGES.overview.label}</button>
           <div className="nav-label">결산 순서</div>
           {tabs.filter((t) => PAGES[t].step).map((t) => (
             <button key={t} className={t === tab ? "on" : ""} onClick={() => go(t)}>
@@ -96,7 +104,7 @@ function Shell({ email, onHome }: { email: string; onHome: () => void }) {
             </button>
           ))}
           <div className="nav-label">관리</div>
-          {tabs.filter((t) => !PAGES[t].step).map((t) => (
+          {tabs.filter((t) => !PAGES[t].step && t !== "overview").map((t) => (
             <button key={t} className={t === tab ? "on" : ""} onClick={() => go(t)}>{PAGES[t].icon}{PAGES[t].label}</button>
           ))}
         </nav>
@@ -125,7 +133,7 @@ function Shell({ email, onHome }: { email: string; onHome: () => void }) {
           )}
           <button className="undo" disabled={!canUndo} onClick={() => { const n = undo(); if (n) toast({ msg: `되돌렸습니다 (${n}).` }); }} title="마지막으로 정한 것을 취소 (최근 30번)"><Undo2 size={16} /> 되돌리기</button>
         </header>
-        {d && tab !== "guide" && tab !== "team" && tab !== "settings" && (
+        {d && (tab === "upload" || tab === "flow" || tab === "check" || tab === "download") && (
           <div className="progress">
             <div className="pg-text">
               <b>{!nb && !nr ? "할 일 없음 — 제출 전 확인으로" : `남은 일 · ${[nb ? `묶음 ${nb}개` : "", nr ? `한 건씩 ${nr}건` : ""].filter(Boolean).join(" → ")}`}</b>
@@ -136,11 +144,12 @@ function Shell({ email, onHome }: { email: string; onHome: () => void }) {
         )}
         <main>
           {tab === "upload" && <Upload go={go} />}
-          {tab === "flow" && <Flow />}
+          {tab === "overview" && <Overview go={go} />}
+          {tab === "flow" && <Flow key={flowStep.n} initial={flowStep.s} />}
           {tab === "check" && <Check go={go} />}
           {tab === "download" && <Download />}
           {tab === "settings" && <Settings />}
-          {tab === "team" && <Team />}
+          {tab === "team" && <Team onDeleted={onHome} />}
           {tab === "guide" && <Guide />}
         </main>
         <footer className="muted small">{team ? "팀 공간: 통장 파일과 정리 기록은 초대된 부원끼리만 보이는 서버에 저장되고, 계산은 각자 브라우저가 합니다." : "개인 연습: 파일을 서버로 보내지 않고 이 브라우저 안에서만 계산·저장합니다."} 예시 데이터의 이름은 모두 익명입니다.</footer>

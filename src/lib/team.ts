@@ -103,6 +103,15 @@ export async function deleteReceipts(ws: string, keys: string[], photos: string[
   if (error) throw error;
   if (photos.length) await sb().storage.from("receipts").remove(photos);
 }
+/** 공간 지우기 (국장만). 영수증 사진을 먼저 지우고, 공간을 지우면 정리 기록·부원·수정 기록·영수증 줄은 함께 지워진다 */
+export async function deleteWorkspace(ws: string) {
+  const rc = await listReceipts(ws).catch(() => [] as ReceiptRow[]);
+  const photos = rc.map((r) => r.photo).filter((p): p is string => !!p);
+  if (photos.length) await sb().storage.from("receipts").remove(photos);
+  const { data, error } = await sb().from("workspaces").delete().eq("id", ws).select("id");
+  if (error) throw error;
+  if (!data?.length) throw new Error("공간은 국장만 지울 수 있습니다.");
+}
 /** 사진 올리기 (긴 변 1600px JPEG 로 줄여서). 결과: 저장소 경로 */
 export async function uploadPhoto(ws: string, blob: Blob): Promise<string> {
   let body: Blob = blob;

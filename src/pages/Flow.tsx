@@ -15,9 +15,10 @@ const HELP = {
   짝: "잘못 결제한 거래와 환불받은 거래에 같은 번호 (S1, S2 …)",
 };
 
-export function Flow() {
+export type FlowStep = "bundle" | "receipt" | "rest";
+export function Flow({ initial = "bundle" }: { initial?: FlowStep }) {
   const { d } = useApp();
-  const [step, setStep] = useState<"bundle" | "receipt" | "rest">("bundle");
+  const [step, setStep] = useState<FlowStep>(initial);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   if (!d) return <p className="muted">먼저 ① 통장 내역을 올리세요.</p>;
   const open = d.openBundles.length, rest = d.todoKeys.length;

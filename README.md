@@ -2,15 +2,15 @@
 
 카카오뱅크 거래내역을 올리면 거래마다 어느 행사 돈인지 정하고, 학교 양식(별지 제2호)의 **한글 결산안(.hwpx)** 을 받는 웹입니다.
 R·Shiny 버전(`../student-council-finance`, 통계프로그래밍 과제)의 계산을 TypeScript 로 옮겼고, **R 버전이 정답 기준**입니다.
-로그인하지 않으면 서버 없이 브라우저 안에서만 계산·저장하고(혼자 쓰기), '팀 공간'에서 로그인하면 재무부원 여러 명이 Supabase 로 함께 정리합니다.
+첫 화면은 로그인입니다. 로그인하면 결산 공간(한 학기 = 공간 하나)을 고르고, 초대된 재무부원끼리 Supabase 로 함께 정리합니다. 서버에 올리지 않는 '개인 연습'(브라우저에만 저장)도 로그인 뒤에 고를 수 있습니다.
 
 주소: https://hammol4717-it.github.io/student-council-web/
 
 ## 화면
 
-① 통장 내역 올리기 → ② 거래 정리(1 묶음 확인 → 2 한 건씩) → ③ 제출 전 확인 → ④ 결산안 받기. 화면 그림은 `docs/screens/`.
+로그인 → 공간 고르기 → **한눈에**(남은 일·다음에 할 일) → 1 통장 내역 → 2 거래 정리(묶음 확인 → 영수증 → 한 건씩) → 3 제출 전 확인 → 4 결산안 받기. 관리: 학기 설정, 부원·기록(초대·수정 기록·공간 지우기), 사용법. 화면 그림은 `docs/screens/` (지금 디자인은 `v2_*`).
 
-- 2026 익명 예시로 '처음부터 정리해 보기' / '정리가 끝난 결과 보기' / 내 CSV 올리기
+- 2026 익명 예시로 '처음부터 정리해 보기' / '정리가 끝난 결과 보기' / 내 통장 파일(xlsx·CSV)로 시작
 - 묶음 안에서 나머지와 다른 줄(◆), 체크한 줄만 정하기, 추천 행사(같은 상대·바로 앞뒤에 정한 거래), 앞뒤 3일 거래, 되돌리기(30번)
 - 결산안 미리 보기·코드별 비고 고치기·한글 결산안 9부 zip·정리 기록 CSV(R 버전에서 그대로 읽힘)
 
@@ -57,11 +57,11 @@ tools/        R 로 도는 도우미 (기준 파일 뽑기, 실명 검사)
 
 ## 팀 공간 서버 준비 (한 번만)
 
-Supabase 프로젝트 → SQL Editor 에서 `supabase/schema.sql` 실행 → Authentication 에서 Site URL 등록 → 프로젝트 주소와 공개(publishable) 키를 저장소 Variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` 에 넣는다 (내 PC 는 `.env.local`).
+Supabase 프로젝트 → SQL Editor 에서 `supabase/schema.sql`, `supabase/grants.sql`, `supabase/receipts.sql` 실행 → Authentication 에서 Site URL 등록 → 프로젝트 주소와 공개(publishable) 키를 저장소 Variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` 에 넣는다 (내 PC 는 `.env.local`).
 
 ## 다음 단계 (설계 문서 「학생회 재무 결산 웹 — 설계 문서」)
 
-초대한 이메일만 가입하게 막기, 구글 로그인, 학기 설정 편집, 결산 확정과 1년 뒤 자동 삭제.
+초대한 이메일만 가입하게 막기, 결산 확정·잠금과 1년 뒤 자동 삭제.
 
 ## 지키는 것
 
