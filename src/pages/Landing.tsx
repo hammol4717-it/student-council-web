@@ -1,7 +1,7 @@
 // 첫 화면 = 로그인. 로그인해야 결산 공간이 열린다 (예시 데이터도 로그인 뒤에만 보인다).
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Camera, FileText, Layers, ShieldCheck } from "lucide-react";
-import { supabase } from "../lib/supabase";
+import { enabledProviders, supabase } from "../lib/supabase";
 import { Logo } from "../lib/ui";
 
 const DEMO = [
@@ -15,6 +15,8 @@ export function Landing() {
   const [pw, setPw] = useState("");
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [google, setGoogle] = useState(false);   // 서버에서 구글 로그인을 켰을 때만 버튼을 보인다
+  useEffect(() => { void enabledProviders().then((x) => setGoogle(!!x.google)); }, []);
   const redirect = window.location.origin + window.location.pathname;
 
   async function submit(e: FormEvent) {
@@ -52,11 +54,13 @@ export function Landing() {
       <section className="auth">
         <div className="auth-card">
           <h2>{mode === "login" ? "로그인" : "가입하기"}</h2>
-          <p className="muted small">초대받은 재무부원만 결산 공간을 볼 수 있습니다.</p>
-          <button className="btn-google" onClick={() => supabase!.auth.signInWithOAuth({ provider: "google", options: { redirectTo: redirect } })}>
-            <GoogleIcon /> 구글 계정으로 계속하기
-          </button>
-          <div className="divider"><span>또는 이메일</span></div>
+          <p className="muted small">{mode === "signup" ? "국장이 초대한 이메일 그대로 가입하세요. 가입하면 초대된 결산 공간이 바로 보입니다." : "초대받은 재무부원만 결산 공간을 볼 수 있습니다."}</p>
+          {google && <>
+            <button className="btn-google" onClick={() => supabase!.auth.signInWithOAuth({ provider: "google", options: { redirectTo: redirect } })}>
+              <GoogleIcon /> 구글 계정으로 계속하기
+            </button>
+            <div className="divider"><span>또는 이메일</span></div>
+          </>}
           <form onSubmit={submit} className="auth-form">
             <label>이메일<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required placeholder="name@example.com" /></label>
             <label>비밀번호<input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={6} /></label>

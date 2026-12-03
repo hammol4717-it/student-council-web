@@ -1,10 +1,16 @@
 // 팀 공간 관리: 부원 초대·빼기, 수정 기록. (로그인·공간 고르기는 첫 화면에서)
 import { useEffect, useState } from "react";
-import { Trash2, UserPlus } from "lucide-react";
+import { Copy, Trash2, UserPlus } from "lucide-react";
 import { addMember, auditLog, deleteWorkspace, members, removeMember, type AuditRow, type Member } from "../lib/team";
 import { useApp } from "../state/store";
 import { Avatar, useToast, won } from "../lib/ui";
 
+const SITE = window.location.origin + window.location.pathname;
+const inviteText = (email: string, space: string) =>
+  `학생회 결산 공간 「${space}」에 초대했어요.
+1) ${SITE} 접속
+2) '처음이면 가입하기'에서 이 이메일(${email})로 가입
+3) 로그인하면 공간이 바로 보여요.`;
 const ROLE_HELP: Record<string, string> = { 국장: "부원 초대·학기 설정", 부원: "거래 정리", 회장단: "보기만" };
 
 export function Team({ onDeleted }: { onDeleted: () => void }) {
@@ -14,6 +20,7 @@ export function Team({ onDeleted }: { onDeleted: () => void }) {
   const [log, setLog] = useState<AuditRow[]>([]);
   const [inv, setInv] = useState({ email: "", role: "부원" });
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);   // 방금 초대한 이메일 (보낼 안내를 보여 줌)
   const t = app.team;
 
   useEffect(() => {
@@ -48,13 +55,24 @@ export function Team({ onDeleted }: { onDeleted: () => void }) {
           })}
         </ul>
         {t.role === "국장" && (
-          <form className="invite" onSubmit={(e) => { e.preventDefault(); run(async () => { await addMember(t.id, inv.email, inv.role); setMem(await members(t.id)); setInv({ email: "", role: "부원" }); }, "초대했습니다. 그 이메일로 로그인하면 이 공간이 보입니다."); }}>
+          <form className="invite" onSubmit={(e) => { e.preventDefault(); run(async () => { const em = inv.email.trim().toLowerCase(); await addMember(t.id, em, inv.role); setMem(await members(t.id)); setInv({ email: "", role: "부원" }); setSent(em); }); }}>
             <input type="email" placeholder="초대할 이메일" value={inv.email} onChange={(e) => setInv({ ...inv, email: e.target.value })} required />
             <select value={inv.role} onChange={(e) => setInv({ ...inv, role: e.target.value })}>
               <option>부원</option><option>회장단</option><option>국장</option>
             </select>
             <button className="primary" disabled={busy}><UserPlus size={16} /> 초대</button>
           </form>
+        )}
+        {t.role === "국장" && <p className="muted small invite-help">초대는 메일을 보내지 않고, 이 공간의 부원 명단에 이메일을 올려 두는 것입니다. 그 사람이 같은 이메일로 가입·로그인하면 공간이 보입니다.</p>}
+        {sent && (
+          <div className="invite-sent">
+            <p><b>{sent}</b> 를 명단에 올렸습니다. 아래 안내를 복사해 카톡 등으로 보내 주세요.</p>
+            <pre>{inviteText(sent, t.name)}</pre>
+            <div className="row">
+              <button className="primary" onClick={() => { void navigator.clipboard.writeText(inviteText(sent, t.name)).then(() => toast({ msg: "안내를 복사했습니다." })); }}><Copy size={15} /> 안내 복사</button>
+              <button className="ghost" onClick={() => setSent(null)}>닫기</button>
+            </div>
+          </div>
         )}
       </div>
 

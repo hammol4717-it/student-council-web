@@ -372,3 +372,10 @@ button.danger { border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); }
 button.danger:hover:not(:disabled) { background: var(--bad-soft); border-color: var(--bad); }
 button.link.danger { border: 0; }
 .here { display: inline-flex; align-items: center; gap: 3px; }
+
+/* 초대 안내 */
+.invite-help { margin: 8px 0 0; }
+.invite-sent { margin-top: 14px; border: 1px solid var(--accent-line); background: var(--accent-soft); border-radius: var(--r); padding: 12px 14px; }
+.invite-sent p { margin: 0 0 8px; }
+.invite-sent pre { margin: 0; white-space: pre-wrap; font: 13px/1.6 inherit; font-family: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.invite-sent .row { margin-bottom: 0; }
