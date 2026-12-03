@@ -47,4 +47,43 @@ describe.skipIf(!process.env.TEAM || !URL)("동시 수정 (실서버)", () => {
       await Promise.resolve(save(head, null, 2)).catch(() => Promise.resolve(save(head, null, 1)).catch(() => undefined));   // 시험 줄 지우기
     }
   }, 60_000);
+  it("영수증 공유: 부원이 올린 읽은 결과·사진을 국장이 바로 받고, 외부인은 못 본다", async () => {
+    const mk = async (email: string, password = PW) => {
+      const c = createClient(URL!, KEY!, { auth: { persistSession: false } });
+      const { error } = await c.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      return c;
+    };
+    const head = await mk("demo.professor@scf-demo.dev"), member = await mk("demo.member@scf-demo.dev");
+    const out = await mk("outsider.test@scf-demo.dev", "outsider-2026!");
+    const ws = (await member.from("workspaces").select("id").eq("name", "2026 예시 (체험용)").single()).data!.id as string;
+    const key = `시험/영수증-${Date.now()}.jpg`, path = `${ws}/test-${Date.now()}.jpg`;
+    // 국장 쪽은 실시간으로 기다린다
+    let res!: (k: string) => void;
+    const got = new Promise<string>((r) => { res = r; });
+    await new Promise<void>((ready) => {
+      head.channel(`rc-test-${Date.now()}`).on("postgres_changes", { event: "*", schema: "public", table: "receipts", filter: `workspace_id=eq.${ws}` },
+        (p) => { if ((p.new as { key?: string }).key === key) res(key); }).subscribe((s) => { if (s === "SUBSCRIBED") ready(); });
+    });
+    await new Promise((r) => setTimeout(r, 1000));
+    try {
+      const up = await member.storage.from("receipts").upload(path, new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])]), { contentType: "image/jpeg" });
+      expect(up.error).toBeNull();
+      const ins = await member.from("receipts").upsert({ workspace_id: ws, key, data: { 사진: key, 금액: 12000 }, photo: path, updated_by: "demo.member@scf-demo.dev" });
+      expect(ins.error).toBeNull();
+      expect(await Promise.race([got, new Promise((r) => setTimeout(() => r("시간 초과"), 10_000))])).toBe(key);   // 실시간으로 도착
+      const row = await head.from("receipts").select("data, photo").eq("workspace_id", ws).eq("key", key).single();
+      expect(row.data!.data.금액).toBe(12000);
+      const url = await head.storage.from("receipts").createSignedUrl(path, 60);
+      expect(url.error).toBeNull();
+      expect((await fetch(url.data!.signedUrl)).status).toBe(200);               // 국장이 사진을 받는다
+      expect((await out.from("receipts").select("key").eq("workspace_id", ws)).data).toEqual([]);     // 외부인: 줄이 안 보임
+      expect((await out.storage.from("receipts").createSignedUrl(path, 60)).error).not.toBeNull();  // 외부인: 사진 못 받음
+      expect((await out.from("receipts").insert({ workspace_id: ws, key: key + "x", data: {} })).error).not.toBeNull();
+    } finally {
+      await member.from("receipts").delete().eq("workspace_id", ws).eq("key", key);
+      await member.storage.from("receipts").remove([path]);
+      await head.removeAllChannels();
+    }
+  }, 60_000);
 });
