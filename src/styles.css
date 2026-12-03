@@ -371,3 +371,4 @@ input.note { padding: 4px 7px; font-size: 13px; border-radius: 6px; }
 button.danger { border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); }
 button.danger:hover:not(:disabled) { background: var(--bad-soft); border-color: var(--bad); }
 button.link.danger { border: 0; }
+.here { display: inline-flex; align-items: center; gap: 3px; }

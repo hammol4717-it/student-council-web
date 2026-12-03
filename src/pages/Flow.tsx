@@ -5,7 +5,7 @@ import { nearbyTx, suggestEvents, type Bundle } from "../engine/bundles";
 import type { Cls } from "../engine/classify";
 import { ACTIONS, eventsOf, Help, itemChoices, useToast, won } from "../lib/ui";
 import { ReceiptStep } from "./Receipts";
-import { Camera } from "lucide-react";
+import { Camera, Eye } from "lucide-react";
 
 const HELP = {
   행사: "이 돈이 어느 행사 결산안에 들어갈지. 목록은 그 통장의 행사입니다.",
@@ -108,7 +108,7 @@ function BundleStep({ onDone }: { onDone: () => void }) {
             <span className="bid">{x.auto ? "⚙" : x.묶음}</span>
             <span className="bwhat">{x.종류} · {x.내용}</span>
             <span className="bmeta">{x.통장} {x.건수}건 · {st(x)}</span>
-            {people.filter((p) => p.where === `묶음 ${x.묶음}`).map((p) => <span key={p.email} className="here">👀 {p.email.split("@")[0]} 보는 중</span>)}
+            {people.filter((p) => p.where === `묶음 ${x.묶음}`).map((p) => <span key={p.email} className="here"><Eye size={12} /> {p.email.split("@")[0]} 보는 중</span>)}
           </button>
         ))}
       </aside>
@@ -289,7 +289,7 @@ function RestStep({ focus, clearFocus }: { focus: string | null; clearFocus: () 
             <button key={k} className={`ritem ${k === cur ? "cur" : ""} ${x.행사출처 === "미지정" ? "todo" : ""}`} onClick={() => setKey(k)}>
               <span className="d">{x.dt_str.slice(5, 16)}</span><span className="a">{won(x.amount)}</span>
               <span className="t">{x.desc}</span><span className="r">{x.행사출처 === "미지정" ? "구분 불가" : x.행사}</span>
-              {people.filter((p) => p.where === `거래 ${k}`).map((p) => <span key={p.email} className="here">👀 {p.email.split("@")[0]} 보는 중</span>)}
+              {people.filter((p) => p.where === `거래 ${k}`).map((p) => <span key={p.email} className="here"><Eye size={12} /> {p.email.split("@")[0]} 보는 중</span>)}
             </button>); })}
         </div>
       </aside>

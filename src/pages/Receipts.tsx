@@ -1,5 +1,6 @@
 // ② 거래 정리 — 2 영수증: 휴대폰으로 영수증을 찍거나 사진을 올리면 브라우저 안에서 글자를 읽어(OCR) 맞는 카드 결제에 잇는다.
 import { useMemo, useRef, useState } from "react";
+import { Camera } from "lucide-react";
 import { useApp } from "../state/store";
 import { applyReceipts, matchReceipts, parseReceiptText, photoTime, type Receipt } from "../engine/receipts";
 import { EXAMPLE_RECEIPTS } from "../exampleReceipts";
@@ -75,7 +76,7 @@ export function ReceiptStep() {
             {events.map((x) => <option key={x} value={x}>{x}{EXAMPLE_RECEIPTS[x]?.length ? ` (예시 ${EXAMPLE_RECEIPTS[x].length}장)` : ""}</option>)}
           </select>
         </label>
-        <button className="primary" onClick={() => fileRef.current?.click()} disabled={!!busy}>📷 영수증 찍기 / 사진 올리기</button>
+        <button className="primary" onClick={() => fileRef.current?.click()} disabled={!!busy}><Camera size={16} /> 영수증 찍기 / 사진 올리기</button>
         {ds?.kind === "example" && <button onClick={exampleEvent} disabled={!!busy}>예시 영수증 사진으로 해 보기</button>}
         <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple hidden onChange={(e) => { onPick(e.target.files); e.target.value = ""; }} />
       </div>
