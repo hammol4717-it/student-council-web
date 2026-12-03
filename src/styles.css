@@ -142,3 +142,21 @@ tr.cursel td { background: var(--accent-soft); }
 .signin form { display: grid; gap: 8px; }
 .signin .or { color: var(--muted); font-size: 13px; }
 .teamcur h3 { display: flex; gap: 8px; align-items: center; }
+
+.card.mine { cursor: default; }
+.card.mine label { display: grid; gap: 3px; color: var(--muted); }
+.fixcard { border: 1px solid var(--bad); border-radius: 8px; padding: 10px 12px; margin: 8px 0; display: grid; gap: 6px; }
+.fixrow { display: grid; gap: 4px; }
+.fixrow button { margin: 0 4px 0 0; }
+.workload { margin: 18px 0; }
+.wl-row { display: grid; grid-template-columns: 150px 1fr 230px; gap: 10px; align-items: center; margin: 6px 0; }
+.wl-bar { display: flex; gap: 2px; height: 14px; }
+.wl-bar .seg { border-radius: 4px; min-width: 3px; }
+.s-auto { background: #8fb7dc; } .s-bundle { background: #1f5f99; } .s-hand { background: #d9822b; }
+.wl-legend { display: flex; gap: 14px; color: var(--muted); }
+.wl-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.settings .cfgtab { max-height: 340px; }
+.settings .cfgtab input { padding: 3px 5px; font-size: 13px; min-width: 70px; }
+.filebtn { border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+@media (max-width: 900px) { .wl-row { grid-template-columns: 1fr; gap: 3px; } }
+.settings .row select, .settings .row input { width: auto; }

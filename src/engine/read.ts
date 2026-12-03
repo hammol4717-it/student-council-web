@@ -41,7 +41,10 @@ export function parseDt(s: string): number | null {
   return t;
 }
 
-export class BankError extends Error {}
+export class BankError extends Error {
+  /** 계좌 끝자리를 통장표에서 못 찾았을 때 그 끝자리 (화면이 어느 통장인지 묻는다) */
+  last4?: string;
+}
 
 export function parseBank(raw: string[][], cfg: Config, file: string): { tx: Tx[]; meta: BankMeta } {
   const hdrRow = raw.findIndex((r) => r.includes("거래일시"));
@@ -61,7 +64,7 @@ export function parseBank(raw: string[][], cfg: Config, file: string): { tx: Tx[
   const last4 = acctM ? acctM.slice(-4) : null;
   if (!last4) throw new BankError(`파일 상단에서 계좌번호를 찾지 못했습니다: ${file}`);
   const acc = cfg.accounts.find((a) => a.계좌끝4자리 === last4);
-  if (!acc) throw new BankError(`계좌 끝자리 ${last4} 인 통장이 통장표에 없습니다 (${file}).`);
+  if (!acc) { const e = new BankError(`계좌 끝자리 ${last4} 인 통장이 통장표에 없습니다 (${file}).`); e.last4 = last4; throw e; }
   const account = acc.통장;
 
   const dropped: BankMeta["dropped"] = [];
@@ -102,7 +105,7 @@ export function parseBank(raw: string[][], cfg: Config, file: string): { tx: Tx[
 export interface BankRead {
   tx: Tx[];
   meta: Record<string, BankMeta>;
-  failed: { 파일: string; 이유: string }[];
+  failed: { 파일: string; 이유: string; last4?: string }[];
 }
 
 /** 여러 파일 읽기 (파일 이름 순, R list.files 와 같음). 하나를 못 읽으면 그 파일만 건너뛴다. */
@@ -113,10 +116,11 @@ export function readBankFiles(files: { name: string; raw: string[][] }[], cfg: C
     try {
       parts.push(parseBank(f.raw, cfg, f.name));
     } catch (e) {
-      failed.push({ 파일: f.name, 이유: (e as Error).message });
+      failed.push({ 파일: f.name, 이유: (e as Error).message, ...((e as BankError).last4 ? { last4: (e as BankError).last4 } : {}) });
     }
   }
-  if (!parts.length) throw new BankError(`읽을 수 있는 거래내역 파일이 없습니다.\n${failed.map((f) => `- ${f.파일}: ${f.이유}`).join("\n")}`);
+  // 하나도 못 읽어도 멈추지 않고 이유를 돌려준다 (화면이 '어느 통장인지 고르기' 등으로 바로 고치게)
+  if (!parts.length) return { tx: [], meta: {}, failed };
   const accs = parts.map((p) => p.meta.account);
   const dup = accs.find((a, i) => accs.indexOf(a) !== i);
   if (dup) throw new BankError(`같은 통장(${dup})의 거래내역 파일이 두 개 이상 있습니다. 하나만 남겨 주세요.`);

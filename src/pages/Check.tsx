@@ -2,6 +2,7 @@ import { useApp } from "../state/store";
 import { EXAMPLE } from "../example";
 import { accountClosure, compareAnswers, docWarnings, seasonCheck } from "../engine/verify";
 import { won } from "../lib/ui";
+import { WorkloadPanel } from "./Upload";
 
 const ICON = { 문제: "✖", 주의: "⚠", 정상: "✔" } as const;
 
@@ -28,6 +29,7 @@ export function Check({ go }: { go: (tab: string) => void }) {
           </li>
         ))}
       </ul>
+      <WorkloadPanel />
       <h3>통장 닫힘 <span className="muted small">기초 잔액 + 모든 결산안의 순액 = 통장 마지막 잔액이면 빠진 돈이 없습니다</span></h3>
       <table className="grid">
         <thead><tr><th>통장</th><th className="num">기초</th><th className="num">결산안 순액</th><th className="num">계산 잔액</th><th className="num">통장 마지막 잔액</th><th>결과</th></tr></thead>

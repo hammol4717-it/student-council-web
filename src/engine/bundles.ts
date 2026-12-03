@@ -73,7 +73,7 @@ export function findBundles(cls: Cls[], cfg: Config): Bundle[] {
   const minN = Number.parseInt(cfgValue(cfg, "묶음_최소건수", "5"), 10);
   const minPay = Number.parseInt(cfgValue(cfg, "묶음_최소건수_결제", "2"), 10);
   const gapH = Number(cfgValue(cfg, "묶음_간격_시간", "24"));
-  const payCats = cfgValue(cfg, "증빙서_대상거래구분", "체크카드결제").split("|");
+  const payCats = cfgValue(cfg, "묶음_결제거래구분", cfgValue(cfg, "증빙서_대상거래구분", "체크카드결제")).split("|");
   const kakao = new RegExp(cfgValue(cfg, "묶음_간편송금_패턴", "카카오페이|토스페이"));
   const burstMin = Number(cfgValue(cfg, "묶음_연속송금_분", "10"));
   const taxiRe = new RegExp(cfgValue(cfg, "묶음_택시_패턴", "택시"));

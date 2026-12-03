@@ -23,3 +23,18 @@ export function todoFor(cls: Cls[], bundles: Bundle[], newCodeKeys: Set<string> 
     return needsCheck(c) || newCodeKeys.has(c.tx_key);
   }).map((c) => c.tx_key);
 }
+
+/** 작업량: 규칙이 알아서 정하는 거래 / 묶음으로 한 번에 정하는 거래 / 한 건씩 판단할 거래 (아무것도 안 정한 새 학기 기준).
+ *  clsEmpty = 정리 기록 없이 분류한 결과, bundles = 그때의 묶음 */
+export interface Workload { 통장: string; 전체: number; 규칙: number; 묶음: number; 한건씩: number; 묶음수: number }
+export function workload(clsEmpty: Cls[], bundles: Bundle[]): Workload[] {
+  const auto = (c: Cls) => c.처리 === "제외" || c.r_자동귀속 === "Y" || (c.처리 === "상계" && c.상계그룹.startsWith("가승인"));
+  const inBundle = new Map<string, string>();
+  for (const b of bundles) if (!b.auto) for (const k of b.keys) inBundle.set(k, b.묶음);   // 다른 줄(◆)도 묶음 화면에서 체크해 정한다
+  return [...new Set(clsEmpty.map((c) => c.account))].map((acc) => {
+    const a = clsEmpty.filter((c) => c.account === acc);
+    const 규칙 = a.filter(auto).length;
+    const bks = a.filter((c) => !auto(c) && inBundle.has(c.tx_key));
+    return { 통장: acc, 전체: a.length, 규칙, 묶음: bks.length, 한건씩: a.length - 규칙 - bks.length, 묶음수: new Set(bks.map((c) => inBundle.get(c.tx_key))).size };
+  });
+}

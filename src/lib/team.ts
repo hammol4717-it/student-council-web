@@ -2,7 +2,10 @@
 // 계산은 여전히 브라우저가 하고, 서버에는 입력(통장 파일·기준표)과 사람이 정한 내용만 둔다.
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
-import { assignKey, CODE_NOTE_ACC, isCodeNote, type Assignment } from "../engine/assign";
+import type { Assignment } from "../engine/assign";
+import type { Receipt } from "../engine/receipts";
+import { rowKey } from "./teamSync";
+export { rowKey };
 import type { Dataset } from "../state/store";
 
 export interface Workspace { id: string; name: string; created_at: string; role?: string }
@@ -11,7 +14,6 @@ export interface AuditRow { id: number; key: string; before: Assignment | null; 
 export interface Row { key: string; data: Assignment; version: number; updated_by: string | null; updated_at: string }
 
 const sb = () => { if (!supabase) throw new Error("서버가 연결되지 않았습니다."); return supabase; };
-export const rowKey = (a: Assignment) => (isCodeNote(a) ? `${CODE_NOTE_ACC}|${a.거래일시}|${a.순번}` : assignKey(a));
 
 export async function myEmail(): Promise<string> {
   const { data } = await sb().auth.getUser();
@@ -74,6 +76,56 @@ export async function fetchRows(ws: string, keys: string[]): Promise<Row[]> {
   return data as Row[];
 }
 
+/** 학기 설정·통장 파일 바꾸기 (국장만, RLS 가 지킴) */
+export async function updateDataset(ws: string, ds: Dataset) {
+  const { data, error } = await sb().from("workspaces").update({ dataset: ds }).eq("id", ws).select("id");
+  if (error) throw error;
+  if (!data?.length) throw new Error("학기 설정은 국장만 바꿀 수 있습니다.");
+}
+
+// ---- 영수증 공유: 읽은 결과는 receipts 표, 사진은 비공개 저장소 'receipts/<공간 id>/…' ----
+export interface ReceiptRow { key: string; data: Receipt; photo: string | null }
+export const receiptKey = (r: Receipt) => `${r.행사}/${r.사진}`;
+export async function listReceipts(ws: string): Promise<ReceiptRow[]> {
+  const { data, error } = await sb().from("receipts").select("key, data, photo").eq("workspace_id", ws);
+  if (error) throw error;
+  return data as ReceiptRow[];
+}
+export async function upsertReceipts(ws: string, rows: ReceiptRow[]) {
+  if (!rows.length) return;
+  const me = await myEmail();
+  const { error } = await sb().from("receipts").upsert(rows.map((r) => ({ workspace_id: ws, key: r.key, data: r.data, photo: r.photo, updated_by: me, updated_at: new Date().toISOString() })));
+  if (error) throw error;
+}
+export async function deleteReceipts(ws: string, keys: string[], photos: string[]) {
+  if (!keys.length) return;
+  const { error } = await sb().from("receipts").delete().eq("workspace_id", ws).in("key", keys);
+  if (error) throw error;
+  if (photos.length) await sb().storage.from("receipts").remove(photos);
+}
+/** 사진 올리기 (긴 변 1600px JPEG 로 줄여서). 결과: 저장소 경로 */
+export async function uploadPhoto(ws: string, blob: Blob): Promise<string> {
+  let body: Blob = blob;
+  try {
+    const bmp = await createImageBitmap(blob, { imageOrientation: "from-image" });
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const cv = new OffscreenCanvas(Math.round(bmp.width * k), Math.round(bmp.height * k));
+    cv.getContext("2d")!.drawImage(bmp, 0, 0, cv.width, cv.height);
+    body = await cv.convertToBlob({ type: "image/jpeg", quality: 0.85 });
+  } catch { /* 줄이지 못하면 원본 */ }
+  const path = `${ws}/${crypto.randomUUID()}.jpg`;
+  const { error } = await sb().storage.from("receipts").upload(path, body, { contentType: "image/jpeg" });
+  if (error) throw error;
+  return path;
+}
+/** 사진 보기용 임시 주소 (1시간) */
+export async function photoUrls(paths: string[]): Promise<Record<string, string>> {
+  if (!paths.length) return {};
+  const { data, error } = await sb().storage.from("receipts").createSignedUrls(paths, 3600);
+  if (error) throw error;
+  return Object.fromEntries((data ?? []).filter((x) => x.signedUrl && x.path).map((x) => [x.path as string, x.signedUrl as string]));
+}
+
 export async function members(ws: string): Promise<Member[]> {
   const { data, error } = await sb().from("workspace_members").select("email, role").eq("workspace_id", ws).order("added_at");
   if (error) throw error;
@@ -94,17 +146,30 @@ export async function auditLog(ws: string, limit = 100): Promise<AuditRow[]> {
 }
 
 /** 다른 부원의 변경을 바로 받고(Realtime), 누가 어디를 보고 있는지 알린다(Presence) */
-export function subscribe(ws: string, me: string, onRow: (r: Row | { key: string; deleted: true }) => void, onPeople: (p: { email: string; where: string }[]) => void): {
+export interface Listeners {
+  onRow: (r: Row | { key: string; deleted: true }) => void;
+  onPeople: (p: { email: string; where: string }[]) => void;
+  onReceipt?: (r: ReceiptRow | { key: string; deleted: true }) => void;
+  onDataset?: (ds: Dataset) => void;
+}
+export function subscribe(ws: string, me: string, l: Listeners): {
   channel: RealtimeChannel; where: (w: string) => void; close: () => void;
 } {
   const ch = sb().channel(`ws-${ws}`, { config: { presence: { key: me } } });
   ch.on("postgres_changes", { event: "*", schema: "public", table: "assignments", filter: `workspace_id=eq.${ws}` }, (p) => {
-    if (p.eventType === "DELETE") onRow({ key: (p.old as { key: string }).key, deleted: true });
-    else onRow(p.new as Row);
+    if (p.eventType === "DELETE") l.onRow({ key: (p.old as { key: string }).key, deleted: true });
+    else l.onRow(p.new as Row);
+  });
+  ch.on("postgres_changes", { event: "*", schema: "public", table: "receipts", filter: `workspace_id=eq.${ws}` }, (p) => {
+    if (p.eventType === "DELETE") l.onReceipt?.({ key: (p.old as { key: string }).key, deleted: true });
+    else l.onReceipt?.(p.new as ReceiptRow);
+  });
+  ch.on("postgres_changes", { event: "UPDATE", schema: "public", table: "workspaces", filter: `id=eq.${ws}` }, (p) => {
+    l.onDataset?.((p.new as { dataset: Dataset }).dataset);
   });
   ch.on("presence", { event: "sync" }, () => {
     const st = ch.presenceState<{ email: string; where: string }>();
-    onPeople(Object.values(st).flat().map((x) => ({ email: x.email, where: x.where })).filter((x) => x.email !== me));
+    l.onPeople(Object.values(st).flat().map((x) => ({ email: x.email, where: x.where })).filter((x) => x.email !== me));
   });
   let where = "";
   ch.subscribe((s) => { if (s === "SUBSCRIBED") void ch.track({ email: me, where }); });

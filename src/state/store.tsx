@@ -12,7 +12,8 @@ import { addRemarks, applyCodeNotes } from "../engine/remarks";
 import { findBundles, type Bundle } from "../engine/bundles";
 import { bundleState, todoFor } from "../engine/flow";
 import type { Receipt } from "../engine/receipts";
-import { createWorkspace, fetchRows, loadWorkspace, myEmail, rowKey, saveRows, subscribe, type Row } from "../lib/team";
+import { createWorkspace, deleteReceipts, fetchRows, listReceipts, loadWorkspace, myEmail, photoUrls, receiptKey, saveRows, subscribe, updateDataset, upsertReceipts, uploadPhoto, type Row } from "../lib/team";
+import { applyRemote, applySaveResult, diffRows } from "../lib/teamSync";
 export { bundleState };
 
 export interface Dataset {
@@ -73,7 +74,12 @@ interface Ctx {
   /** 정리 기록을 통째로 바꾼다 (영수증으로 정하기 등, 되돌리기 가능) */
   replaceAsg: (next: Assignment[], note: string) => void;
   receipts: Receipt[];
-  setReceipts: (r: Receipt[]) => void;
+  /** 영수증 목록 바꾸기. photos = 새로 읽은 사진(팀 공간이면 서버에 올림) */
+  setReceipts: (r: Receipt[], photos?: Record<string, Blob>) => void;
+  /** 영수증 사진 주소 (행사/사진 → 보기 주소) */
+  photos: Record<string, string>;
+  /** 학기 설정·통장 파일 바꾸기 (팀 공간이면 국장만) */
+  updateDataset: (next: Dataset, note: string) => Promise<void>;
   // ---- 팀 공간 ----
   team: TeamState | null;
   people: { email: string; where: string }[];
@@ -94,7 +100,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const init = load();
   const [ds, setDs] = useState<Dataset | null>(init?.ds ?? null);
   const [asg, setAsg] = useState<Assignment[]>(init?.asg ?? []);
-  const [receipts, setReceipts] = useState<Receipt[]>(init?.receipts ?? []);
+  const [receipts, setReceiptsState] = useState<Receipt[]>(init?.receipts ?? []);
+  const rcRef = useRef<Receipt[]>(receipts);
+  const setRc = (r: Receipt[]) => { rcRef.current = r; setReceiptsState(r); };
+  const [photos, setPhotos] = useState<Record<string, string>>({});
+  const photoPath = useRef<Map<string, string>>(new Map());   // 행사/사진 → 저장소 경로 (팀 공간)
   // 되돌리기 기록과 최신 정리 기록은 ref 로도 들고 있는다 (알림 안의 '되돌리기'가 예전 화면의 함수를 불러도 맞게)
   const histRef = useRef<{ asg: Assignment[]; note: string }[]>([]);
   const asgRef = useRef<Assignment[]>(asg);
@@ -114,38 +124,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const sync = useCallback((prev: Assignment[], next: Assignment[]) => {
     const t = teamRef.current;
     if (!t) return;
-    const pm = new Map(prev.map((a) => [rowKey(a), a])), nm = new Map(next.map((a) => [rowKey(a), a]));
-    const rows: { key: string; data: Assignment | null; expected: number | null }[] = [];
-    for (const [k, a] of nm) if (JSON.stringify(pm.get(k)) !== JSON.stringify(a)) rows.push({ key: k, data: a, expected: verRef.current.get(k) ?? null });
-    for (const k of pm.keys()) if (!nm.has(k)) rows.push({ key: k, data: null, expected: verRef.current.get(k) ?? null });
+    const rows = diffRows(prev, next, verRef.current);
     if (!rows.length) return;
     setSyncing((n) => n + 1);
     saveRows(t.id, rows).then(async ({ conflicts, versions }) => {
-      for (const [k, v] of Object.entries(versions)) { if (v === 0) verRef.current.delete(k); else verRef.current.set(k, v); }
-      if (conflicts.length) {
-        const fresh = await fetchRows(t.id, conflicts);
-        const fm = new Map(fresh.map((r) => [r.key, r]));
-        const cur = asgRef.current.filter((a) => !conflicts.includes(rowKey(a)));
-        for (const r of fresh) verRef.current.set(r.key, r.version);
-        for (const k of conflicts) if (!fm.has(k)) verRef.current.delete(k);
-        setBoth([...cur, ...fresh.map((r) => r.data)]);
-        setNotice(`다른 부원이 방금 고친 거래 ${conflicts.length}건은 그 사람이 정한 값으로 두었습니다.`);
-      }
+      const fresh = conflicts.length ? await fetchRows(t.id, conflicts) : [];
+      setBoth(applySaveResult(asgRef.current, verRef.current, versions, conflicts, fresh));
+      if (conflicts.length) setNotice(`다른 부원이 방금 고친 거래 ${conflicts.length}건은 그 사람이 정한 값으로 두었습니다.`);
     }).catch((e: Error) => setNotice(`서버에 저장하지 못했습니다: ${e.message}`)).finally(() => setSyncing((n) => n - 1));
   }, []);
 
   // 다른 부원의 변경이 오면 반영
   const onRemote = useCallback((r: Row | { key: string; deleted: true }) => {
-    if ("deleted" in r) {
-      if (!verRef.current.has(r.key)) return;
-      verRef.current.delete(r.key);
-      setBoth(asgRef.current.filter((a) => rowKey(a) !== r.key));
-      return;
-    }
-    if ((verRef.current.get(r.key) ?? 0) >= r.version) return;      // 내가 저장한 것이 돌아온 것
-    verRef.current.set(r.key, r.version);
-    setBoth([...asgRef.current.filter((a) => rowKey(a) !== r.key), r.data]);
+    const next = applyRemote(asgRef.current, verRef.current, r);
+    if (next) setBoth(next);
   }, []);
+  // 영수증 사진 주소를 받아 둔다 (비공개 저장소의 1시간짜리 주소)
+  const refreshPhotos = useCallback(async (paths: Map<string, string>) => {
+    const want = [...paths.entries()];
+    if (!want.length) return;
+    try {
+      const urls = await photoUrls(want.map(([, p]) => p));
+      setPhotos((cur) => ({ ...cur, ...Object.fromEntries(want.filter(([, p]) => urls[p]).map(([k, p]) => [k, urls[p]])) }));
+    } catch { /* 사진 주소를 못 받아도 표는 보인다 */ }
+  }, []);
+  const onRemoteReceipt = useCallback((r: { key: string; deleted: true } | { key: string; data: Receipt; photo: string | null }) => {
+    if ("deleted" in r) { setRc(rcRef.current.filter((x) => receiptKey(x) !== r.key)); photoPath.current.delete(r.key); return; }
+    setRc([...rcRef.current.filter((x) => receiptKey(x) !== r.key), r.data]);
+    if (r.photo && photoPath.current.get(r.key) !== r.photo) { photoPath.current.set(r.key, r.photo); void refreshPhotos(new Map([[r.key, r.photo]])); }
+  }, [refreshPhotos]);
 
   const openTeam = useCallback(async (id: string) => {
     const w = await loadWorkspace(id);
@@ -157,16 +164,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setTeam(t);
     setDs(w.ds);
     setBoth(w.rows.map((r) => r.data));
-    setReceipts([]);
     histRef.current = []; setHistLen(0);
-    subRef.current = subscribe(id, me, onRemote, setPeople);
-  }, [onRemote]);
+    let rcs: { key: string; data: Receipt; photo: string | null }[] = [];
+    try { rcs = await listReceipts(id); } catch { /* 영수증 표가 아직 없는 서버 */ }
+    setRc(rcs.map((r) => r.data));
+    photoPath.current = new Map(rcs.filter((r) => r.photo).map((r) => [r.key, r.photo!]));
+    setPhotos({});
+    void refreshPhotos(photoPath.current);
+    subRef.current = subscribe(id, me, { onRow: onRemote, onPeople: setPeople, onReceipt: onRemoteReceipt, onDataset: (nds) => setDs(nds) });
+  }, [onRemote, onRemoteReceipt, refreshPhotos]);
 
   const leaveTeam = useCallback(() => {
     subRef.current?.close(); subRef.current = null;
     teamRef.current = null; setTeam(null); setPeople([]);
     const l = load();
-    setDs(l?.ds ?? null); setBoth(l?.asg ?? []); setReceipts(l?.receipts ?? []);
+    setDs(l?.ds ?? null); setBoth(l?.asg ?? []); setRc(l?.receipts ?? []); setPhotos({}); photoPath.current = new Map();
     histRef.current = []; setHistLen(0);
   }, []);
   useEffect(() => () => subRef.current?.close(), []);
@@ -210,12 +222,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value: Ctx = {
     ds, asg, d: derived.d, error: derived.error, canUndo: histLen > 0,
-    start: (nds, a = []) => { setDs(nds); setBoth(a); setReceipts([]); histRef.current = []; setHistLen(0); },
-    reset: () => { setDs(null); setBoth([]); setReceipts([]); histRef.current = []; setHistLen(0); },
+    start: (nds, a = []) => { setDs(nds); setBoth(a); setRc([]); setPhotos({}); histRef.current = []; setHistLen(0); },
+    reset: () => { setDs(null); setBoth([]); setRc([]); setPhotos({}); histRef.current = []; setHistLen(0); },
     assign, setCodeNote, undo,
     importAssignments: (csv) => push(loadAssignments(csv), "정리 기록 가져오기"),
     replaceAsg: (next, note) => push(next, note),
-    receipts, setReceipts,
+    receipts, photos,
+    setReceipts: (next, blobs = {}) => {
+      const prev = rcRef.current;
+      setRc(next);
+      const local = Object.fromEntries(Object.entries(blobs).map(([k, b]) => [k, URL.createObjectURL(b)]));
+      if (Object.keys(local).length) setPhotos((cur) => ({ ...cur, ...local }));
+      const t = teamRef.current;
+      if (!t) return;
+      if (t.role === "회장단") { setNotice("회장단은 보기만 할 수 있습니다."); return; }
+      const pm = new Map(prev.map((r) => [receiptKey(r), r])), nm = new Map(next.map((r) => [receiptKey(r), r]));
+      const changed = [...nm].filter(([k, r]) => JSON.stringify(pm.get(k)) !== JSON.stringify(r));
+      const gone = [...pm.keys()].filter((k) => !nm.has(k));
+      setSyncing((n) => n + 1);
+      (async () => {
+        const rows = [];
+        for (const [k, r] of changed) {
+          let p = photoPath.current.get(k) ?? null;
+          if (blobs[k]) { p = await uploadPhoto(t.id, blobs[k]); photoPath.current.set(k, p); }
+          rows.push({ key: k, data: r, photo: p });
+        }
+        await upsertReceipts(t.id, rows);
+        await deleteReceipts(t.id, gone, gone.map((k) => photoPath.current.get(k)).filter((x): x is string => !!x));
+        gone.forEach((k) => photoPath.current.delete(k));
+      })().catch((e: Error) => setNotice(`영수증을 서버에 저장하지 못했습니다: ${e.message}`)).finally(() => setSyncing((n) => n - 1));
+    },
+    updateDataset: async (next, note) => {
+      const t = teamRef.current;
+      if (t) {
+        if (t.role !== "국장") throw new Error("팀 공간의 학기 설정·통장 파일은 국장만 바꿀 수 있습니다.");
+        await updateDataset(t.id, next);
+      }
+      setDs(next);
+      setNotice(note);
+    },
     team, people, canEdit: !team || team.role !== "회장단", syncing: syncing > 0, notice, clearNotice: () => setNotice(null),
     openTeam, leaveTeam,
     createTeam: async (name, nds, nasg) => {

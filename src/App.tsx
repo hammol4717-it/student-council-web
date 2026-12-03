@@ -7,12 +7,14 @@ import { Flow } from "./pages/Flow";
 import { Check } from "./pages/Check";
 import { Download } from "./pages/Download";
 import { Guide } from "./pages/Guide";
+import { Settings } from "./pages/Settings";
 
 const TABS = [
   { id: "upload", label: "① 통장 내역 올리기" },
   { id: "flow", label: "② 거래 정리" },
   { id: "check", label: "③ 제출 전 확인" },
   { id: "download", label: "④ 결산안 받기" },
+  { id: "settings", label: "학기 설정" },
   { id: "team", label: "👥 팀 공간" },
   { id: "guide", label: "사용법" },
 ] as const;
@@ -72,6 +74,7 @@ function Shell() {
         {tab === "flow" && <Flow />}
         {tab === "check" && <Check go={go} />}
         {tab === "download" && <Download />}
+        {tab === "settings" && <Settings />}
         {tab === "team" && <Team go={go} />}
         {tab === "guide" && <Guide />}
       </main>
